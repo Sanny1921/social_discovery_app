@@ -24,7 +24,7 @@ export default function PhotosScreen() {
   const [, setLoading] = useState(false);
 
   const addedCount = images.filter((img) => img !== null).length;
-  const isValid = addedCount >= 4;
+  const isValid = addedCount >= 1;
 
   const handleSelectImage = async (index: number) => {
     // Request permission first
@@ -84,22 +84,24 @@ export default function PhotosScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <OnboardingHeader progress={4 / 7} />
+      <OnboardingHeader progress={1} />
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.headerTextSection}>
           <Text style={styles.title}>Add your photos</Text>
           <Text style={styles.description}>
-            Add at least 4 photos so people know who they&apos;re talking to.
+            Upload your photos to show your authentic vibe. Add 2 or more to unlock Talk Now voice sessions!
           </Text>
         </View>
 
         {/* Progress label */}
         <View style={styles.progressLabelContainer}>
           <Text style={styles.progressLabelText}>
-            {addedCount >= 4 ? (
-              <Text style={styles.successText}>{addedCount} photos added ✓</Text>
+            {addedCount >= 1 ? (
+              <Text style={styles.successText}>
+                {addedCount} of 6 photos added {addedCount >= 2 ? '✓ (Talk Now unlocked)' : '✓'}
+              </Text>
             ) : (
-              <Text style={styles.progressText}>{addedCount} of 4 photos added</Text>
+              <Text style={styles.progressText}>Add at least 1 photo to continue</Text>
             )}
           </Text>
         </View>
@@ -161,7 +163,7 @@ export default function PhotosScreen() {
 
         <Button
           onPress={handleContinue}
-          title="CONTINUE"
+          title={addedCount >= 1 ? 'CONTINUE' : 'ADD AT LEAST 1 PHOTO'}
           disabled={!isValid}
           style={styles.submitBtn}
         />

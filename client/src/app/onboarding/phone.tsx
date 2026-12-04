@@ -10,9 +10,10 @@ import {
   ScrollView,
   Pressable,
   Alert,
+  TouchableOpacity,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Phone, Shield, ShieldCheck, ArrowRight } from 'lucide-react-native';
+import { Phone, Shield, ShieldCheck, ArrowRight, Mail } from 'lucide-react-native';
 import Button from '../../components/ui/Button';
 import OnboardingHeader from '../../components/onboarding/OnboardingHeader';
 import CountryPicker, { COUNTRIES, Country } from '../../components/onboarding/CountryPicker';
@@ -35,6 +36,7 @@ export default function PhoneScreen() {
     if (!isValid) return;
     setLoading(true);
     try {
+      const isTestNumber = phone.includes('8298258664');
       const otpRes = await sendOTP(`${country.dialCode}${phone}`);
       onboarding.setPhone(phone, country.dialCode);
       router.push({
@@ -43,6 +45,9 @@ export default function PhoneScreen() {
           phone,
           dialCode: country.dialCode,
           smsDelivered: otpRes?.smsDelivered ? 'true' : 'false',
+          sessionInfo: otpRes?.sessionInfo || '',
+          isTestPhone: isTestNumber ? 'true' : 'false',
+          devOtp: otpRes?.otp || (isTestNumber ? '123456' : (otpRes?.smsDelivered ? '' : '123456')),
         },
       });
     } catch (e: any) {
@@ -67,17 +72,16 @@ export default function PhoneScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <OnboardingHeader progress={1 / 7} onBackPress={() => router.replace('/login')} />
+      <OnboardingHeader progress={1 / 5} hideBack={true} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardView}
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.headerTextSection}>
-            <Text style={styles.title}>Let&apos;s verify your number</Text>
+            <Text style={styles.title}>Enter your phone number</Text>
             <Text style={styles.description}>
-              We&apos;ll use your phone number to help keep VibeMatch{' '}
-              <Text style={styles.highlightText}>safe and authentic.</Text>
+              Sign in or create an account with your mobile number to find your vibe.
             </Text>
           </View>
 
@@ -119,12 +123,24 @@ export default function PhoneScreen() {
           {/* CTA Button */}
           <Button
             onPress={handleSendCode}
-            title="Send Code"
+            title="Continue"
             disabled={!isValid}
             loading={loading}
             rightIcon={<ArrowRight size={20} color="#FFFFFF" />}
             style={[styles.submitBtn, isValid ? styles.activeSubmitBtn : undefined]}
           />
+
+          {/* Alternate Email Verification Option */}
+          <TouchableOpacity
+            style={styles.emailOptionBtn}
+            onPress={() => router.push('/onboarding/email')}
+            activeOpacity={0.7}
+          >
+            <Mail size={16} color="#F5537A" style={{ marginRight: 8 }} />
+            <Text style={[styles.emailOptionText, { color: '#F5537A', fontWeight: '600' }]}>
+              Or verify with Email instead
+            </Text>
+          </TouchableOpacity>
 
           {/* Bottom Trust Note */}
           <View style={styles.trustNoteContainer}>
@@ -254,6 +270,18 @@ const styles = StyleSheet.create({
   trustNoteText: {
     fontSize: 13,
     fontWeight: '500',
+    color: '#687080',
+  },
+  emailOptionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 18,
+    paddingVertical: 12,
+  },
+  emailOptionText: {
+    fontSize: 14,
+    fontWeight: '600',
     color: '#687080',
   },
 });

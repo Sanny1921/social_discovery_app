@@ -5,6 +5,7 @@ const KEYS = {
   ACCESS_TOKEN: 'vibematch_access_token',
   REFRESH_TOKEN: 'vibematch_refresh_token',
   USER: 'vibematch_user_profile',
+  ONBOARDING_COMPLETED: 'vibematch_onboarding_completed',
 };
 
 const isWeb = Platform.OS === 'web';
@@ -61,10 +62,20 @@ export const getUserCache = async (): Promise<any | null> => {
   return json ? JSON.parse(json) : null;
 };
 
+export const setOnboardingCompleted = async (completed: boolean): Promise<void> => {
+  await setSecureItem(KEYS.ONBOARDING_COMPLETED, completed ? 'true' : 'false');
+};
+
+export const isOnboardingCompleted = async (): Promise<boolean> => {
+  const val = await getSecureItem(KEYS.ONBOARDING_COMPLETED);
+  return val === 'true';
+};
+
 export const clearAuthStorage = async (): Promise<void> => {
   await removeSecureItem(KEYS.ACCESS_TOKEN);
   await removeSecureItem(KEYS.REFRESH_TOKEN);
   await removeSecureItem(KEYS.USER);
+  await removeSecureItem(KEYS.ONBOARDING_COMPLETED);
 };
 
 export const clearAuthData = clearAuthStorage;

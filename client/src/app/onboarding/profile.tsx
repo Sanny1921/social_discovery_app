@@ -56,6 +56,23 @@ export default function ProfileInfoScreen() {
     );
   };
 
+  const getDobError = () => {
+    if (day.length === 2 && month.length === 2 && year.length === 4) {
+      const d = parseInt(day, 10);
+      const m = parseInt(month, 10);
+      const y = parseInt(year, 10);
+      if (isNaN(d) || isNaN(m) || isNaN(y) || d <= 0 || d > 31 || m <= 0 || m > 12 || y < 1920) {
+        return 'Please enter a valid date (DD / MM / YYYY)';
+      }
+      const maxBirthYear = new Date().getFullYear() - MIN_AGE;
+      if (y > maxBirthYear) {
+        return 'You must be at least 18 years old to join VibeMatch';
+      }
+    }
+    return null;
+  };
+
+  const dobError = getDobError();
   const isValid = name.trim().length >= 2 && isDateValid() && selectedGender !== '';
 
   const handleContinue = async () => {
@@ -112,7 +129,7 @@ export default function ProfileInfoScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <OnboardingHeader progress={3 / 7} />
+      <OnboardingHeader progress={4 / 5} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardView}
@@ -224,6 +241,13 @@ export default function ProfileInfoScreen() {
                 />
               </Pressable>
             </View>
+            {dobError ? (
+              <Text style={styles.errorText}>{dobError}</Text>
+            ) : isDateValid() ? (
+              <Text style={styles.validText}>Age verified: 18+ ✓</Text>
+            ) : (
+              <Text style={styles.hintText}>You must be 18 or older to join VibeMatch.</Text>
+            )}
           </View>
 
           {/* Gender selection */}
@@ -404,5 +428,23 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 16,
     elevation: 6,
+  },
+  errorText: {
+    fontSize: 13,
+    color: '#EF4444',
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  validText: {
+    fontSize: 13,
+    color: '#10B981',
+    fontWeight: '700',
+    marginTop: 8,
+  },
+  hintText: {
+    fontSize: 13,
+    color: '#8A92A0',
+    fontWeight: '500',
+    marginTop: 8,
   },
 });

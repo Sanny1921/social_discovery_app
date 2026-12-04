@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   Modal,
   ScrollView,
+  Alert,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors } from '../../constants/theme';
@@ -19,7 +20,13 @@ import Button from '../../components/ui/Button';
 import { ArrowLeft, Send, Plus, MoreVertical, MapPin, Calendar, Clock, X } from 'lucide-react-native';
 import { connectSocket } from '../../services/socket';
 import { getStoredUsers, saveStoredUsers, Message, User } from '../../data/mockData';
-import { fetchConversationMessages, saveMeetupInvite, fetchConversations } from '../../services/chat';
+import {
+  fetchConversationMessages,
+  saveMeetupInvite,
+  fetchConversations,
+  blockMatchParticipant,
+  endMatchSession,
+} from '../../services/chat';
 import { fetchDiscoveryFeed } from '../../services/matching';
 import VerifiedBadge from '../../components/ui/VerifiedBadge';
 
@@ -302,6 +309,33 @@ export default function ChatRoomScreen() {
     });
   };
 
+  const handleOpenMenu = () => {
+    const targetMatchId = activeMatchId || (id as string);
+    Alert.alert(recipient?.name || 'Chat Options', 'Choose an action:', [
+      {
+        text: 'Propose Meetup',
+        onPress: () => setMeetModalVisible(true),
+      },
+      {
+        text: 'End Chat',
+        onPress: async () => {
+          if (targetMatchId) await endMatchSession(targetMatchId);
+          router.replace('/chats');
+        },
+      },
+      {
+        text: 'Block User',
+        style: 'destructive',
+        onPress: async () => {
+          if (targetMatchId) await blockMatchParticipant(targetMatchId);
+          Alert.alert('Blocked', 'User has been blocked.');
+          router.replace('/chats');
+        },
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
   const renderMessageBubble = ({ item }: { item: Message }) => {
     const isMe = item.sender === 'me';
     
@@ -400,7 +434,7 @@ export default function ChatRoomScreen() {
           </View>
         )}
         
-        <TouchableOpacity style={styles.menuBtn}>
+        <TouchableOpacity onPress={handleOpenMenu} style={styles.menuBtn}>
           <MoreVertical size={20} color={Colors.text} />
         </TouchableOpacity>
       </View>

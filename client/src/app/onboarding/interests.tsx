@@ -38,6 +38,7 @@ import {
 
 import { useOnboarding } from '../../context/OnboardingContext';
 import { saveUserInterests } from '../../services/users';
+import { setOnboardingCompleted } from '../../utils/storage';
 
 interface InterestChipItem {
   id: string;
@@ -182,7 +183,7 @@ export default function InterestsScreen() {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFF9FB" />
 
-      {/* Top Header Row with Small Circular Back Button */}
+      {/* Top Header Row with Back Button and Skip */}
       <View style={styles.topNavigation}>
         <TouchableOpacity
           onPress={() => router.back()}
@@ -191,6 +192,16 @@ export default function InterestsScreen() {
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <ArrowLeft size={20} color="#171717" strokeWidth={2.2} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={async () => {
+            await setOnboardingCompleted(true);
+            router.replace('/talk-now');
+          }}
+          activeOpacity={0.8}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Text style={styles.skipToAppText}>Skip to App</Text>
         </TouchableOpacity>
       </View>
 
@@ -324,7 +335,14 @@ const styles = StyleSheet.create({
   topNavigation: {
     height: 56,
     paddingHorizontal: 20,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  skipToAppText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#F5537A',
   },
   backButton: {
     width: 44,

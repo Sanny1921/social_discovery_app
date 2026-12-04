@@ -1,6 +1,5 @@
 import { API_BASE_URL } from '../config/api';
 import { saveAuthTokens, saveUserCache, getAccessToken, getUserCache, clearAuthStorage } from '../utils/storage';
-import { supabase, isSupabaseConfigured } from './supabase';
 
 export interface AuthUser {
   id: string;
@@ -55,7 +54,7 @@ export const sendOTP = async (phone: string, dialCode = '+91') => {
   }
 };
 
-export const verifyOTP = async (phone: string, otp: string) => {
+export const verifyOTP = async (phone: string, otp: string, sessionInfo?: string) => {
   try {
     const existingToken = await getAccessToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -66,7 +65,7 @@ export const verifyOTP = async (phone: string, otp: string) => {
     const res = await fetch(`${API_BASE_URL}/auth/otp/verify`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ phone, otp }),
+      body: JSON.stringify({ phone, otp, sessionInfo }),
     });
     const data = await res.json();
     if (data.success && data.token) {
@@ -81,58 +80,53 @@ export const verifyOTP = async (phone: string, otp: string) => {
   }
 };
 
-export const sendSupabasePhoneOtp = async (phone: string, dialCode = '+91') => {
-  const fullPhone = phone.startsWith('+') ? phone : `${dialCode}${phone}`;
-  if (isSupabaseConfigured() && supabase) {
-    const { data, error } = await supabase.auth.signInWithOtp({
-      phone: fullPhone,
+export const sendEmailOTP = async (email: string) => {
+  const cleanEmail = email.trim().toLowerCase();
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/otp/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail }),
     });
-    if (error) {
-      console.warn('[SupabaseAuth] signInWithOtp phone error:', error.message);
-    } else {
-      return { success: true, data };
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || 'Failed to send verification email');
     }
+    return data;
+  } catch (error: any) {
+    console.warn('[AuthService] sendEmailOTP error:', error?.message || error);
+    throw error;
   }
-  return await sendOTP(fullPhone);
 };
 
-export const verifySupabasePhoneOtp = async (phone: string, token: string) => {
-  if (isSupabaseConfigured() && supabase) {
-    const { data, error } = await supabase.auth.verifyOtp({
-      phone,
-      token,
-      type: 'sms',
-    });
-    if (!error && data?.session) {
-      console.log('[SupabaseAuth] Session verified successfully');
+export const verifyEmailOTP = async (email: string, otp: string) => {
+  const cleanEmail = email.trim().toLowerCase();
+  try {
+    const existingToken = await getAccessToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (existingToken) {
+      headers.Authorization = `Bearer ${existingToken}`;
     }
+
+    const res = await fetch(`${API_BASE_URL}/auth/otp/verify`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: cleanEmail, otp: otp.trim() }),
+    });
+    const data = await res.json();
+    if (data.success && data.token) {
+      await saveAuthTokens(data.token, data.token);
+      await saveUserCache(data.user);
+      return data;
+    }
+    throw new Error(data.message || 'Email verification failed');
+  } catch (error: any) {
+    console.warn('[AuthService] verifyEmailOTP error:', error?.message || error);
+    throw error;
   }
-  return await verifyOTP(phone, token);
 };
 
-export const sendSupabaseEmailOtp = async (email: string) => {
-  if (isSupabaseConfigured() && supabase) {
-    const { data, error } = await supabase.auth.signInWithOtp({
-      email: email.trim().toLowerCase(),
-    });
-    if (error) throw error;
-    return data;
-  }
-  throw new Error('Supabase is not configured');
-};
 
-export const verifySupabaseEmailOtp = async (email: string, token: string) => {
-  if (isSupabaseConfigured() && supabase) {
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: email.trim().toLowerCase(),
-      token: token.trim(),
-      type: 'email',
-    });
-    if (error) throw error;
-    return data;
-  }
-  throw new Error('Supabase is not configured');
-};
 
 export const registerUser = async (
   name: string,
@@ -323,11 +317,11 @@ export const logoutUser = async () => {
   }
 };
 
-export const ensureAuthenticated = async (): Promise<{ token: string; user: AuthUser }> => {
+export const ensureAuthenticated = async (): Promise<{ token: string; user: AuthUser } | null> => {
   const existingToken = await getAccessToken();
   const existingUser = await getUserCache();
 
-  if (existingToken && existingUser && existingToken !== 'mock-otp-token') {
+  if (existingToken && existingToken !== 'mock-otp-token') {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/me`, {
         method: 'GET',
@@ -341,19 +335,10 @@ export const ensureAuthenticated = async (): Promise<{ token: string; user: Auth
         return { token: existingToken, user: data.user };
       }
     } catch {}
+    if (existingUser) {
+      return { token: existingToken, user: existingUser };
+    }
   }
 
-  await clearAuthStorage();
-
-  const randomSuffix = Math.floor(Math.random() * 10000);
-  const name = `VibeUser_${randomSuffix}`;
-  const email = `user_${Date.now()}_${randomSuffix}@vibematch.local`;
-
-  try {
-    const authData = await registerUser(name, email, 'SecurePassword123', '2000-01-01');
-    return { token: authData.token, user: authData.user };
-  } catch {
-    const authData = await loginUser(email, 'SecurePassword123');
-    return { token: authData.token!, user: authData.user! };
-  }
+  return null;
 };

@@ -1,0 +1,110 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'client/**'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build-android-apk:
+    name: Build VibeMatch Android APK
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: client
+
+    env:
+      EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || secrets.EXPO_PUBLIC_API_URL }}
+      EXPO_PUBLIC_FIREBASE_API_KEY: ${{ vars.EXPO_PUBLIC_FIREBASE_API_KEY || secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
+      EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+      EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_PROJECT_ID || secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
+      EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+      EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+      EXPO_PUBLIC_FIREBASE_APP_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_APP_ID || secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'client/package-lock.json'
+
+      - name: Validate production environment configuration
+        run: |
+          set -euo pipefail
+          if [ -z "${{ secrets.EXPO_TOKEN }}" ]; then
+            echo "::error::Missing EXPO_TOKEN GitHub Actions secret."
+            exit 1
+          fi
+          if [ -n "${EXPO_PUBLIC_API_URL:-}" ] && echo "$EXPO_PUBLIC_API_URL" | grep -qiE '^https?://(localhost|127\.0\.0\.1)(:|/|$)'; then
+            echo "::error::EXPO_PUBLIC_API_URL must be a publicly reachable URL, not localhost or 127.0.0.1."
+            exit 1
+          fi
+
+      - name: Install client dependencies
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Setup Expo and EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build Android Preview APK with EAS
+        id: eas_build
+        run: |
+          set -euo pipefail
+          eas build --platform android --profile preview --non-interactive --wait --json > eas-build-output.json
+
+          APK_URL=$(node -e "
+            const fs = require('fs');
+            const raw = JSON.parse(fs.readFileSync('eas-build-output.json', 'utf8'));
+            const build = Array.isArray(raw) ? raw[0] : raw;
+            const url = build?.artifacts?.buildUrl || build?.artifacts?.applicationArchiveUrl || '';
+            if (!url) process.exit(1);
+            process.stdout.write(url);
+          ")
+
+          if [ -z "$APK_URL" ]; then
+            echo "::error::EAS build completed but no APK download URL was returned."
+            exit 1
+          fi
+
+          echo "apk_url=$APK_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Download built APK
+        run: |
+          set -euo pipefail
+          curl -fsSL "${{ steps.eas_build.outputs.apk_url }}" -o VibeMatch-Android.apk
+          ls -lh VibeMatch-Android.apk
+
+      - name: Upload VibeMatch-Android-APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeMatch-Android-APK
+          path: client/VibeMatch-Android.apk
+          retention-days: 14
+
+      - name: Write APK download link to job summary
+        if: success()
+        run: |
+          {
+            echo "## VibeMatch Android APK Build Succeeded"
+            echo ""
+            echo "- **Build Profile:** \`preview\` (internal APK, embedded JS bundle)"
+            echo "- **Android Package:** \`com.vibematch.app\`"
+            echo "- **Direct APK Download URL:** ${{ steps.eas_build.outputs.apk_url }}"
+            echo "- **GitHub Artifact:** \`VibeMatch-Android-APK\`"
+          } >> "$GITHUB_STEP_SUMMARY"

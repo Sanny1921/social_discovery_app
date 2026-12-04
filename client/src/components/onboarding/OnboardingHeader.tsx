@@ -7,9 +7,10 @@ import { Colors } from '../../constants/theme';
 interface OnboardingHeaderProps {
   progress: number; // Decimal progress value between 0 and 1 (e.g. 0.4 for 40%)
   onBackPress?: () => void;
+  hideBack?: boolean;
 }
 
-export default function OnboardingHeader({ progress, onBackPress }: OnboardingHeaderProps) {
+export default function OnboardingHeader({ progress, onBackPress, hideBack }: OnboardingHeaderProps) {
   const router = useRouter();
 
   const handleBack = () => {
@@ -22,9 +23,11 @@ export default function OnboardingHeader({ progress, onBackPress }: OnboardingHe
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity onPress={handleBack} style={styles.backButton} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <ArrowLeft size={22} color={Colors.text} />
-      </TouchableOpacity>
+      {!hideBack && (
+        <TouchableOpacity onPress={handleBack} style={styles.backButton} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <ArrowLeft size={22} color={Colors.text} />
+        </TouchableOpacity>
+      )}
       <View style={styles.progressContainer}>
         <View style={[styles.progressBar, { width: `${progress * 100}%` }]} />
       </View>

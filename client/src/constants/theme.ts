@@ -17,6 +17,7 @@ const lightTheme = {
   successLight: '#E5F9EA',
   border: '#F8DCE5',
   white: '#FFFFFF',
+  purple: '#8B5CF6',
   backgroundElement: '#FFF1F5',
   backgroundSelected: '#FFF1F5',
 } as const;

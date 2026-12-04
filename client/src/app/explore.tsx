@@ -9,32 +9,47 @@ import {
   Image,
   ActivityIndicator,
   RefreshControl,
+  Dimensions,
+  Modal,
+  Platform,
+  Alert,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Colors } from '../constants/theme';
-import Avatar from '../components/ui/Avatar';
+import BottomNavBar from '../components/ui/BottomNavBar';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
-import { Heart, MessageCircle, Share2, Sparkles, Plus, Compass } from 'lucide-react-native';
-import { fetchFeed, fetchStories, likePost, unlikePost, FeedPost, UserStoryGroup } from '../services/social';
-import { getUserCache } from '../utils/storage';
+import {
+  MapPin,
+  Sparkles,
+  Zap,
+  MessageCircle,
+  Heart,
+  X,
+  UserX,
+} from 'lucide-react-native';
+import { fetchDiscoveryFeed } from '../services/matching';
+import { User } from '../data/mockData';
+import { blockMatchParticipant } from '../services/chat';
 
-export default function SocialDiscoveryScreen() {
-  const [currentUserAvatar, setCurrentUserAvatar] = useState<string>('');
-  const [posts, setPosts] = useState<FeedPost[]>([]);
-  const [stories, setStories] = useState<UserStoryGroup[]>([]);
+const { width } = Dimensions.get('window');
+
+const FILTER_TABS = ['All', 'Dating', 'Friendship', 'Someone to Talk To'];
+
+export default function DiscoverScreen() {
+  const router = useRouter();
+  const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [activeFilter, setActiveFilter] = useState('All');
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [detailModalVisible, setDetailModalVisible] = useState(false);
 
-  const loadSocialData = useCallback(async () => {
+  const loadFeed = useCallback(async () => {
     try {
-      const [feedData, storyData] = await Promise.all([
-        fetchFeed(20),
-        fetchStories(),
-      ]);
-
-      setPosts(feedData.posts);
-      setStories(storyData);
+      const feed = await fetchDiscoveryFeed(30);
+      setUsers(feed);
     } catch (error) {
-      console.error('[Explore] Error loading social data:', error);
+      console.warn('[DiscoverScreen] Failed to load discovery feed:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -42,160 +57,354 @@ export default function SocialDiscoveryScreen() {
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    getUserCache().then((cached) => {
-      if (isMounted && cached?.avatar) {
-        setCurrentUserAvatar(cached.avatar);
-      }
-    });
-    Promise.all([fetchFeed(20), fetchStories()]).then(([feedData, storyData]) => {
-      if (isMounted) {
-        setPosts(feedData.posts);
-        setStories(storyData);
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }).catch((err) => {
-      console.error('[Explore] Error loading social data:', err);
-      if (isMounted) {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    });
-    return () => { isMounted = false; };
+    let active = true;
+    fetchDiscoveryFeed(30)
+      .then((feed) => {
+        if (active) setUsers(feed);
+      })
+      .catch((error) => {
+        console.warn('[DiscoverScreen] Failed to load discovery feed:', error);
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleRefresh = () => {
     setRefreshing(true);
-    loadSocialData();
+    loadFeed();
   };
 
-  const handleToggleLike = async (postId: string, currentlyLiked: boolean) => {
-    // Optimistic UI update
-    setPosts((prev) =>
-      prev.map((p) => {
-        if (p.id === postId) {
-          return {
-            ...p,
-            likedByMe: !currentlyLiked,
-            likeCount: currentlyLiked ? p.likeCount - 1 : p.likeCount + 1,
-          };
-        }
-        return p;
-      })
-    );
+  const filteredUsers = users.filter((u) => {
+    if (activeFilter === 'All') return true;
+    const intents = u.connectionIntents || [u.intent].filter(Boolean);
+    return intents.some((i) => (i || '').toLowerCase().includes(activeFilter.toLowerCase()));
+  });
 
-    if (currentlyLiked) {
-      await unlikePost(postId);
-    } else {
-      await likePost(postId);
-    }
+  const handleOpenProfile = (user: User) => {
+    setSelectedUser(user);
+    setDetailModalVisible(true);
+  };
+
+  const handleStartTalkNow = (topic?: string) => {
+    setDetailModalVisible(false);
+    router.push({
+      pathname: '/talk-now',
+      params: { initialTopic: topic || 'General' },
+    });
+  };
+
+  const handleDirectChat = (user: User) => {
+    setDetailModalVisible(false);
+    const sharedTopic = user.vibes && user.vibes.length > 0 ? user.vibes[0] : 'General';
+    router.push({
+      pathname: '/chats/[id]',
+      params: { id: user.id, topic: sharedTopic },
+    });
+  };
+
+  const handleBlockUser = (userId: string) => {
+    Alert.alert(
+      'Block User',
+      'Are you sure you want to block this user? You will no longer see them in discovery or chat.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: async () => {
+            await blockMatchParticipant(`block-${userId}`);
+            setUsers((prev) => prev.filter((u) => u.id !== userId));
+            setDetailModalVisible(false);
+            Alert.alert('Blocked', 'User has been blocked.');
+          },
+        },
+      ]
+    );
   };
 
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.headerTitleRow}>
-          <Compass size={24} color={Colors.primary} style={{ marginRight: 8 }} />
-          <Text style={styles.headerTitle}>Vibe Discovery</Text>
+        <View>
+          <View style={styles.brandRow}>
+            <Text style={styles.brandVibe}>Vibe</Text>
+            <Text style={styles.brandMatch}>Match</Text>
+            <View style={styles.liveIndicator}>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveText}>Nearby</Text>
+            </View>
+          </View>
+          <Text style={styles.headerSubtitle}>Discover compatible people nearby</Text>
         </View>
-        <TouchableOpacity style={styles.createBtn} onPress={() => {}}>
-          <Plus size={20} color="#FFF" />
-          <Text style={styles.createBtnText}>Post</Text>
+
+        <TouchableOpacity
+          style={styles.radarQuickBtn}
+          onPress={() => router.push('/talk-now')}
+          activeOpacity={0.8}
+        >
+          <Zap size={18} color={Colors.white} fill={Colors.white} />
+          <Text style={styles.radarQuickText}>Talk Now</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        style={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={Colors.primary} />}
-      >
-        {/* Stories Bar */}
-        <View style={styles.storiesContainer}>
-          <Text style={styles.sectionTitle}>Vibe Stories (24h)</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storiesScroll}>
-            {/* User Create Story Item */}
-            <TouchableOpacity style={styles.storyItem}>
-              <View style={[styles.storyRing, { borderColor: Colors.surface }]}>
-                <Avatar uri={currentUserAvatar || undefined} size={56} />
-                <View style={styles.addStoryPlus}>
-                  <Plus size={12} color="#FFF" />
-                </View>
-              </View>
-              <Text style={styles.storyName} numberOfLines={1}>Your Story</Text>
-            </TouchableOpacity>
-
-            {/* Other User Stories */}
-            {stories.map((group) => (
-              <TouchableOpacity key={group.user.id} style={styles.storyItem}>
-                <View style={[styles.storyRing, { borderColor: group.stories.some((s) => !s.viewedByMe) ? Colors.primary : Colors.textMuted }]}>
-                  <Avatar uri={group.user.avatar} size={56} />
-                </View>
-                <Text style={styles.storyName} numberOfLines={1}>{group.user.name}</Text>
+      {/* Filter Tabs */}
+      <View style={styles.filterSection}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
+          {FILTER_TABS.map((tab) => {
+            const isActive = activeFilter === tab;
+            return (
+              <TouchableOpacity
+                key={tab}
+                style={[styles.filterChip, isActive && styles.filterChipActive]}
+                onPress={() => setActiveFilter(tab)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>{tab}</Text>
               </TouchableOpacity>
-            ))}
-          </ScrollView>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Main Discover Feed */}
+      {loading ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color={Colors.pink} />
+          <Text style={styles.loadingText}>Scanning nearby vibes...</Text>
         </View>
+      ) : filteredUsers.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <View style={styles.emptyIconCircle}>
+            <Sparkles size={40} color={Colors.pink} />
+          </View>
+          <Text style={styles.emptyTitle}>No nearby profiles yet</Text>
+          <Text style={styles.emptySubtitle}>
+            Be the first to connect in your area or jump into Talk Now to pair with someone available right now!
+          </Text>
+          <TouchableOpacity
+            style={styles.emptyActionBtn}
+            onPress={() => router.push('/talk-now')}
+            activeOpacity={0.8}
+          >
+            <Zap size={20} color={Colors.white} fill={Colors.white} />
+            <Text style={styles.emptyActionText}>Start Talk Now</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.feedScroll}
+          contentContainerStyle={styles.feedContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={Colors.pink} />}
+        >
+          {filteredUsers.map((user) => {
+            const displayPhoto = (user.profilePhotos && user.profilePhotos[0]) || user.avatar;
+            const primaryVibe = user.vibes && user.vibes.length > 0 ? user.vibes[0] : 'General';
+            const distanceLabel = user.distance || '0.8 km away';
 
-        {/* Feed Posts */}
-        <View style={styles.feedContainer}>
-          <Text style={styles.sectionTitle}>Community Vibe Feed</Text>
-
-          {loading ? (
-            <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: 40 }} />
-          ) : posts.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Sparkles size={40} color={Colors.textMuted} />
-              <Text style={styles.emptyText}>No posts yet. Be the first to share your vibe!</Text>
-            </View>
-          ) : (
-            posts.map((post) => (
-              <View key={post.id} style={styles.postCard}>
-                {/* Post User Header */}
-                <View style={styles.postHeader}>
-                  <Avatar uri={post.user.avatar} size={44} />
-                  <View style={styles.postUserInfo}>
-                    <View style={styles.nameRow}>
-                      <Text style={styles.postUserName}>{post.user.name}, {post.user.age}</Text>
-                      {post.user.isVerified && <VerifiedBadge size={14} style={{ marginLeft: 4 }} />}
+            return (
+              <TouchableOpacity
+                key={user.id}
+                style={styles.profileCard}
+                activeOpacity={0.92}
+                onPress={() => handleOpenProfile(user)}
+              >
+                {/* Hero Photo */}
+                <View style={styles.cardImageContainer}>
+                  {displayPhoto ? (
+                    <Image source={{ uri: displayPhoto }} style={styles.cardImage} resizeMode="cover" />
+                  ) : (
+                    <View style={styles.cardImageFallback}>
+                      <Text style={styles.fallbackInitials}>{user.name.charAt(0)}</Text>
                     </View>
-                    <Text style={styles.postTime}>
-                      {new Date(post.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </Text>
+                  )}
+
+                  {/* Top Badges */}
+                  <View style={styles.cardTopRow}>
+                    <View style={styles.distanceBadge}>
+                      <MapPin size={12} color={Colors.white} />
+                      <Text style={styles.distanceText}>{distanceLabel}</Text>
+                    </View>
+                    {user.verificationStatus === 'verified' && <VerifiedBadge size={16} />}
+                  </View>
+
+                  {/* Gradient Overlay & Name */}
+                  <View style={styles.cardInfoOverlay}>
+                    <View style={styles.nameRow}>
+                      <Text style={styles.userName}>{user.name}</Text>
+                      {user.age > 0 && <Text style={styles.userAge}>, {user.age}</Text>}
+                    </View>
+
+                    {user.bio ? (
+                      <Text style={styles.userBio} numberOfLines={2}>
+                        {user.bio}
+                      </Text>
+                    ) : null}
+
+                    {/* Vibe Chips */}
+                    <View style={styles.vibesContainer}>
+                      {(user.vibes || []).slice(0, 3).map((vibe, idx) => (
+                        <View key={idx} style={styles.vibeBadge}>
+                          <Text style={styles.vibeBadgeText}>#{vibe}</Text>
+                        </View>
+                      ))}
+                    </View>
+
+                    {/* Action Row */}
+                    <View style={styles.cardActionRow}>
+                      <TouchableOpacity
+                        style={styles.talkNowBtn}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          handleStartTalkNow(primaryVibe);
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <Zap size={16} color={Colors.white} fill={Colors.white} />
+                        <Text style={styles.talkNowText}>Talk Now</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.chatIconBtn}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          handleDirectChat(user);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <MessageCircle size={20} color={Colors.pink} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+          <View style={{ height: 100 }} />
+        </ScrollView>
+      )}
+
+      {/* Detailed Profile Modal */}
+      {selectedUser && (
+        <Modal
+          visible={detailModalVisible}
+          animationType="slide"
+          transparent={false}
+          onRequestClose={() => setDetailModalVisible(false)}
+        >
+          <SafeAreaView style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <TouchableOpacity
+                onPress={() => setDetailModalVisible(false)}
+                style={styles.modalCloseBtn}
+                activeOpacity={0.7}
+              >
+                <X size={24} color={Colors.text} />
+              </TouchableOpacity>
+              <Text style={styles.modalTitle}>{selectedUser.name}</Text>
+              <TouchableOpacity
+                onPress={() => handleBlockUser(selectedUser.id)}
+                style={styles.modalActionBtn}
+                activeOpacity={0.7}
+              >
+                <UserX size={20} color={Colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalScrollContent}>
+              {/* Photo Carousel */}
+              <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={styles.galleryScroll}>
+                {(selectedUser.profilePhotos && selectedUser.profilePhotos.length > 0
+                  ? selectedUser.profilePhotos
+                  : [selectedUser.avatar]
+                ).map((photoUrl, idx) => (
+                  <Image key={idx} source={{ uri: photoUrl }} style={styles.galleryImage} resizeMode="cover" />
+                ))}
+              </ScrollView>
+
+              {/* Bio & Details */}
+              <View style={styles.modalDetails}>
+                <View style={styles.modalNameRow}>
+                  <Text style={styles.modalName}>{selectedUser.name}</Text>
+                  {selectedUser.age > 0 && <Text style={styles.modalAge}>, {selectedUser.age}</Text>}
+                  {selectedUser.verificationStatus === 'verified' && <VerifiedBadge size={18} />}
+                </View>
+
+                <View style={styles.locationBadgeRow}>
+                  <MapPin size={15} color={Colors.pink} />
+                  <Text style={styles.locationBadgeText}>
+                    {selectedUser.distance || 'Nearby'} • {selectedUser.location || 'Bangalore, India'}
+                  </Text>
+                </View>
+
+                {selectedUser.bio && (
+                  <View style={styles.sectionBox}>
+                    <Text style={styles.sectionHeading}>About</Text>
+                    <Text style={styles.bioBody}>{selectedUser.bio}</Text>
+                  </View>
+                )}
+
+                {/* Intent & Goal */}
+                <View style={styles.sectionBox}>
+                  <Text style={styles.sectionHeading}>Looking For</Text>
+                  <View style={styles.intentsRow}>
+                    {(selectedUser.connectionIntents || [selectedUser.intent] || ['Friendship']).map((goal, idx) => (
+                      <View key={idx} style={styles.intentChip}>
+                        <Heart size={14} color={Colors.pink} fill={Colors.pink} />
+                        <Text style={styles.intentChipText}>{goal}</Text>
+                      </View>
+                    ))}
                   </View>
                 </View>
 
-                {/* Post Caption */}
-                {post.caption && <Text style={styles.postCaption}>{post.caption}</Text>}
-
-                {/* Post Images */}
-                {post.media && post.media.length > 0 && (
-                  <Image source={{ uri: post.media[0].url }} style={styles.postImage} resizeMode="cover" />
-                )}
-
-                {/* Post Actions */}
-                <View style={styles.postActions}>
-                  <TouchableOpacity style={styles.actionBtn} onPress={() => handleToggleLike(post.id, post.likedByMe)}>
-                    <Heart size={22} color={post.likedByMe ? Colors.primary : Colors.textMuted} fill={post.likedByMe ? Colors.primary : 'transparent'} />
-                    <Text style={[styles.actionText, post.likedByMe && { color: Colors.primary }]}>
-                      {post.likeCount}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity style={styles.actionBtn}>
-                    <MessageCircle size={22} color={Colors.textMuted} />
-                    <Text style={styles.actionText}>{post.commentCount}</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity style={styles.actionBtn}>
-                    <Share2 size={22} color={Colors.textMuted} />
-                  </TouchableOpacity>
+                {/* Vibes & Interests */}
+                <View style={styles.sectionBox}>
+                  <Text style={styles.sectionHeading}>Vibes & Interests</Text>
+                  <View style={styles.vibesGrid}>
+                    {(selectedUser.vibes || []).map((vibe, idx) => (
+                      <View key={idx} style={styles.vibePill}>
+                        <Sparkles size={14} color={Colors.purple} />
+                        <Text style={styles.vibePillText}>{vibe}</Text>
+                      </View>
+                    ))}
+                  </View>
                 </View>
               </View>
-            ))
-          )}
-        </View>
-      </ScrollView>
+            </ScrollView>
+
+            {/* Modal Bottom Sticky Actions */}
+            <View style={styles.modalStickyActions}>
+              <TouchableOpacity
+                style={styles.stickyTalkNowBtn}
+                onPress={() => handleStartTalkNow(selectedUser.vibes?.[0])}
+                activeOpacity={0.8}
+              >
+                <Zap size={18} color={Colors.white} fill={Colors.white} />
+                <Text style={styles.stickyBtnText}>Talk Now</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.stickyChatBtn}
+                onPress={() => handleDirectChat(selectedUser)}
+                activeOpacity={0.8}
+              >
+                <MessageCircle size={18} color={Colors.white} />
+                <Text style={styles.stickyBtnText}>Say Hello</Text>
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        </Modal>
+      )}
+
+      {/* Bottom Navigation */}
+      <BottomNavBar />
     </SafeAreaView>
   );
 }
@@ -207,6 +416,299 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === 'ios' ? 12 : 24,
+    paddingBottom: 12,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  brandVibe: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: Colors.purple,
+  },
+  brandMatch: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: Colors.pink,
+  },
+  liveIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF2F4',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginLeft: 8,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.pink,
+    marginRight: 4,
+  },
+  liveText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.pink,
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  radarQuickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.pink,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    gap: 6,
+    shadowColor: Colors.pink,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  radarQuickText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  filterSection: {
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    paddingBottom: 10,
+  },
+  filterScroll: {
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  filterChipActive: {
+    backgroundColor: Colors.pink,
+    borderColor: Colors.pink,
+  },
+  filterChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  filterChipTextActive: {
+    color: Colors.white,
+  },
+  feedScroll: {
+    flex: 1,
+  },
+  feedContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    gap: 20,
+  },
+  profileCard: {
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: Colors.white,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  cardImageContainer: {
+    width: '100%',
+    height: 420,
+    position: 'relative',
+  },
+  cardImage: {
+    width: '100%',
+    height: '100%',
+  },
+  cardImageFallback: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fallbackInitials: {
+    fontSize: 64,
+    fontWeight: '800',
+    color: Colors.textMuted,
+  },
+  cardTopRow: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    right: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    zIndex: 2,
+  },
+  distanceBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    gap: 4,
+  },
+  distanceText: {
+    color: Colors.white,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  cardInfoOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    padding: 16,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  userName: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: Colors.white,
+  },
+  userAge: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: Colors.white,
+  },
+  userBio: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  vibesContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+  },
+  vibeBadge: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  vibeBadgeText: {
+    color: Colors.white,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  cardActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 14,
+  },
+  talkNowBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.pink,
+    paddingVertical: 10,
+    borderRadius: 14,
+    gap: 6,
+  },
+  talkNowText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  chatIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centerContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 15,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  emptyContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  emptyIconCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#FEF2F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: Colors.text,
+    marginBottom: 8,
+  },
+  emptySubtitle: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  emptyActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.pink,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 20,
+    gap: 8,
+  },
+  emptyActionText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  modalContainer: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  modalHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
@@ -214,149 +716,149 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  modalCloseBtn: {
+    padding: 6,
   },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
     color: Colors.text,
   },
-  createBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
+  modalActionBtn: {
+    padding: 6,
   },
-  createBtnText: {
-    color: '#FFF',
-    fontWeight: '600',
-    fontSize: 14,
-    marginLeft: 4,
-  },
-  content: {
+  modalScroll: {
     flex: 1,
   },
-  storiesContainer: {
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+  modalScrollContent: {
+    paddingBottom: 100,
   },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
+  galleryScroll: {
+    width: width,
+    height: 380,
+  },
+  galleryImage: {
+    width: width,
+    height: 380,
+  },
+  modalDetails: {
+    padding: 20,
+  },
+  modalNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  modalName: {
+    fontSize: 26,
+    fontWeight: '800',
     color: Colors.text,
-    paddingHorizontal: 20,
-    marginBottom: 12,
   },
-  storiesScroll: {
-    paddingHorizontal: 16,
-  },
-  storyItem: {
-    alignItems: 'center',
-    marginRight: 16,
-    width: 68,
-  },
-  storyRing: {
-    padding: 2,
-    borderRadius: 34,
-    borderWidth: 2,
-    position: 'relative',
-  },
-  addStoryPlus: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: Colors.primary,
-    borderRadius: 10,
-    width: 18,
-    height: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: Colors.background,
-  },
-  storyName: {
-    fontSize: 12,
+  modalAge: {
+    fontSize: 24,
+    fontWeight: '600',
     color: Colors.textSecondary,
+  },
+  locationBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     marginTop: 6,
-    textAlign: 'center',
   },
-  feedContainer: {
-    paddingVertical: 16,
+  locationBadgeText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    fontWeight: '500',
   },
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
+  sectionBox: {
+    marginTop: 20,
   },
-  emptyText: {
-    color: Colors.textMuted,
-    marginTop: 12,
+  sectionHeading: {
     fontSize: 14,
-  },
-  postCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    marginHorizontal: 16,
-    marginBottom: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  postHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  postUserInfo: {
-    marginLeft: 12,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  postUserName: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: Colors.text,
-  },
-  postTime: {
-    fontSize: 12,
+    fontWeight: '700',
     color: Colors.textMuted,
-    marginTop: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 8,
   },
-  postCaption: {
+  bioBody: {
     fontSize: 15,
     color: Colors.text,
-    lineHeight: 20,
-    marginBottom: 12,
+    lineHeight: 22,
   },
-  postImage: {
-    width: '100%',
-    height: 250,
-    borderRadius: 12,
-    marginBottom: 12,
+  intentsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  postActions: {
+  intentChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 8,
+    backgroundColor: '#FEF2F4',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    gap: 6,
+  },
+  intentChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.pink,
+  },
+  vibesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  vibePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    gap: 6,
+  },
+  vibePillText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.purple,
+  },
+  modalStickyActions: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: Colors.white,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
+    flexDirection: 'row',
+    padding: 16,
+    gap: 12,
   },
-  actionBtn: {
+  stickyTalkNowBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    marginRight: 24,
+    justifyContent: 'center',
+    backgroundColor: Colors.pink,
+    paddingVertical: 14,
+    borderRadius: 16,
+    gap: 8,
   },
-  actionText: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-    marginLeft: 6,
-    fontWeight: '600',
+  stickyChatBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.purple,
+    paddingVertical: 14,
+    borderRadius: 16,
+    gap: 8,
+  },
+  stickyBtnText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 15,
   },
 });

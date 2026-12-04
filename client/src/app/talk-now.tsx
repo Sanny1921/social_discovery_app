@@ -12,7 +12,8 @@ import { joinTalkNow } from '../services/talkNow';
 
 export default function TalkNowScreen() {
   const router = useRouter();
-  const [selectedTopic, setSelectedTopic] = useState('Gaming');
+  const params = useLocalSearchParams<{ initialTopic?: string }>();
+  const [selectedTopic, setSelectedTopic] = useState(params.initialTopic || 'Gaming');
   const [loading, setLoading] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
@@ -41,7 +42,11 @@ export default function TalkNowScreen() {
 
     const setupAuthAndSocket = async () => {
       try {
-        await ensureAuthenticated();
+        const auth = await ensureAuthenticated();
+        if (!auth) {
+          router.replace('/onboarding/phone');
+          return;
+        }
         const socket = await connectSocket();
 
         if (socket && isSubscribed) {
@@ -116,23 +121,16 @@ export default function TalkNowScreen() {
       await ensureAuthenticated();
       await connectSocket();
 
-      // Normalize topic to backend enum (hobby, interest, gaming, general)
-      let backendTopic = selectedTopic.toLowerCase();
-      if (!['hobby', 'interest', 'gaming', 'general'].includes(backendTopic)) {
-        if (backendTopic === 'hobbies') backendTopic = 'hobby';
-        else backendTopic = 'general';
-      }
+      const res = await joinTalkNow(selectedTopic, 25.5941, 85.1376);
 
-      const res = await joinTalkNow(backendTopic, 25.5941, 85.1376);
-
-      if (res?.matched) {
+      if (res?.matched && res.match) {
         setLoading(false);
         router.push({
           pathname: '/match',
           params: {
             matchId: res.match.matchId,
             userId: res.match.userId,
-            topic: selectedTopic
+            topic: selectedTopic,
           },
         });
       } else {
@@ -172,7 +170,11 @@ export default function TalkNowScreen() {
           </View>
         </View>
 
-        <TouchableOpacity style={styles.notificationBtn} activeOpacity={0.7}>
+        <TouchableOpacity
+          onPress={() => router.push('/chats')}
+          style={styles.notificationBtn}
+          activeOpacity={0.7}
+        >
           <Heart size={30} color={Colors.text} />
           <View style={styles.notificationDot} />
         </TouchableOpacity>

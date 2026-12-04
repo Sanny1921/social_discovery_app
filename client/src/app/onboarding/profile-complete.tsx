@@ -6,7 +6,7 @@ import Button from '../../components/ui/Button';
 import VerifiedBadge from '../../components/ui/VerifiedBadge';
 import VibeMatchLogo from '../../components/ui/VibeMatchLogo';
 import { useOnboarding } from '../../context/OnboardingContext';
-import { getUserCache } from '../../utils/storage';
+import { getUserCache, setOnboardingCompleted } from '../../utils/storage';
 
 export default function ProfileCompleteScreen() {
   const router = useRouter();
@@ -21,7 +21,8 @@ export default function ProfileCompleteScreen() {
     });
   }, []);
 
-  const handleStartTalking = () => {
+  const handleStartTalking = async () => {
+    await setOnboardingCompleted(true);
     router.replace('/talk-now');
   };
 

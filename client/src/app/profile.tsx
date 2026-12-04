@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, Switch, TouchableOpacity, Image, Modal, Alert } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView, Switch, TouchableOpacity, Image, Modal, Alert, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../constants/theme';
@@ -7,7 +7,7 @@ import BottomNavBar from '../components/ui/BottomNavBar';
 import Avatar from '../components/ui/Avatar';
 import { Settings, Camera, Plus, Edit2, LogOut, Check, X, Image as ImageIcon } from 'lucide-react-native';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
-import { fetchUserProfile, saveUserPhotos } from '../services/users';
+import { fetchUserProfile, saveUserPhotos, updateBasicProfile } from '../services/users';
 import { logoutUser } from '../services/auth';
 import { getUserCache } from '../utils/storage';
 import { User } from '../data/mockData';
@@ -22,6 +22,9 @@ export default function ProfileScreen() {
   const [profileAvatar, setProfileAvatar] = useState('');
   const [chosenPhotos, setChosenPhotos] = useState<string[]>([]);
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
+  const [bioModalVisible, setBioModalVisible] = useState(false);
+  const [bioInput, setBioInput] = useState('');
+  const [savingBio, setSavingBio] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -86,11 +89,30 @@ export default function ProfileScreen() {
 
   const handleLogout = async () => {
     await logoutUser();
-    router.replace('/login');
+    router.replace('/onboarding/phone');
   };
 
   const handleAddVibe = () => {
     router.push('/onboarding/interests');
+  };
+
+  const handleOpenBioEdit = () => {
+    setBioInput(currentUser?.bio || '');
+    setBioModalVisible(true);
+  };
+
+  const handleSaveBio = async () => {
+    const trimmed = bioInput.trim();
+    setSavingBio(true);
+    try {
+      await updateBasicProfile({ bio: trimmed });
+      setCurrentUser((prev) => (prev ? { ...prev, bio: trimmed } : prev));
+      setBioModalVisible(false);
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Could not update bio');
+    } finally {
+      setSavingBio(false);
+    }
   };
 
   const name = currentUser?.name || 'Vibe User';
@@ -153,13 +175,13 @@ export default function ProfileScreen() {
         </View>
 
         {/* Bio segment */}
-        <View style={styles.card}>
+        <TouchableOpacity onPress={handleOpenBioEdit} activeOpacity={0.8} style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Bio</Text>
             <Edit2 size={16} color={Colors.pink} />
           </View>
           <Text style={styles.bioText}>{bio}</Text>
-        </View>
+        </TouchableOpacity>
 
         {/* My Vibes tags */}
         <View style={styles.card}>
@@ -180,8 +202,11 @@ export default function ProfileScreen() {
         </View>
 
         {/* Looking For goals */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Looking For</Text>
+        <TouchableOpacity onPress={() => router.push('/onboarding/intent')} activeOpacity={0.8} style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Looking For</Text>
+            <Edit2 size={16} color={Colors.pink} />
+          </View>
           <View style={styles.vibesGrid}>
             {intents.map((goal) => (
               <View key={goal} style={styles.intentCard}>
@@ -189,7 +214,7 @@ export default function ProfileScreen() {
               </View>
             ))}
           </View>
-        </View>
+        </TouchableOpacity>
       </ScrollView>
 
       {/* Photo Picker Modal */}
@@ -225,6 +250,39 @@ export default function ProfileScreen() {
                 </View>
               </>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Bio Edit Modal */}
+      <Modal animationType="fade" transparent={true} visible={bioModalVisible} onRequestClose={() => setBioModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Edit Bio</Text>
+              <TouchableOpacity onPress={() => setBioModalVisible(false)} style={styles.closeBtn}>
+                <X size={20} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            <TextInput
+              style={styles.bioInputBox}
+              multiline
+              maxLength={250}
+              placeholder="Write something about yourself..."
+              placeholderTextColor={Colors.textMuted}
+              value={bioInput}
+              onChangeText={setBioInput}
+            />
+
+            <TouchableOpacity
+              onPress={handleSaveBio}
+              disabled={savingBio}
+              style={[styles.saveBioBtn, savingBio && { opacity: 0.6 }]}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.saveBioBtnText}>{savingBio ? 'Saving...' : 'Save Bio'}</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -475,5 +533,28 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  bioInputBox: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    padding: 14,
+    minHeight: 110,
+    fontSize: 15,
+    color: Colors.text,
+    textAlignVertical: 'top',
+    backgroundColor: Colors.background,
+    marginBottom: 16,
+  },
+  saveBioBtn: {
+    backgroundColor: Colors.pink,
+    borderRadius: 24,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  saveBioBtnText: {
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: '700',
   },
 });

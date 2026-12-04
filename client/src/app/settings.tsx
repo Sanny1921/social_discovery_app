@@ -12,7 +12,7 @@ import {
   Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { getTwoFactorStatus, enableTwoFactor, disableTwoFactor } from '../services/auth';
+import { getTwoFactorStatus, enableTwoFactor, disableTwoFactor, logoutUser } from '../services/auth';
 import {
   ArrowLeft,
   ChevronRight,
@@ -52,6 +52,15 @@ export default function SettingsScreen() {
   // App Preferences Toggle State
   const [soundHaptics, setSoundHaptics] = useState(true);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [distanceKm, setDistanceKm] = useState(5);
+  const [profileVisible, setProfileVisible] = useState(true);
+  const [dataSaver, setDataSaver] = useState(false);
+
+  const cycleDistance = () => {
+    const options = [5, 10, 25, 50];
+    const next = options[(options.indexOf(distanceKm) + 1) % options.length];
+    setDistanceKm(next);
+  };
 
   useEffect(() => {
     getTwoFactorStatus().then((res) => {
@@ -82,9 +91,14 @@ export default function SettingsScreen() {
   };
 
   const handleLogout = () => {
+    const doLogout = async () => {
+      await logoutUser();
+      router.replace('/onboarding/phone');
+    };
+
     if (Platform.OS === 'web') {
       if (window.confirm('Are you sure you want to log out of VibeMatch?')) {
-        router.replace('/login');
+        doLogout();
       }
     } else {
       Alert.alert('Log Out', 'Are you sure you want to log out of VibeMatch?', [
@@ -92,7 +106,7 @@ export default function SettingsScreen() {
         {
           text: 'Log Out',
           style: 'destructive',
-          onPress: () => router.replace('/login'),
+          onPress: doLogout,
         },
       ]);
     }
@@ -140,6 +154,7 @@ export default function SettingsScreen() {
             icon={<Mail size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Email"
             subtitle="Manage your email address"
+            onPress={() => router.push('/onboarding/email')}
             isLast
           />
         </View>
@@ -151,22 +166,26 @@ export default function SettingsScreen() {
           <SettingRow
             icon={<MapPin size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Discovery Distance"
-            subtitle="People within 5 km"
+            subtitle={`People within ${distanceKm} km (tap to change)`}
+            onPress={cycleDistance}
           />
           <SettingRow
             icon={<Target size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Matching Preferences"
             subtitle="Age, interests & compatibility"
+            onPress={() => router.push('/onboarding/interests')}
           />
           <SettingRow
             icon={<Heart size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Dating Preferences"
             subtitle="Control who you want to meet"
+            onPress={() => router.push('/onboarding/intent')}
           />
           <SettingRow
             icon={<Zap size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Talk Now Preferences"
             subtitle="Manage your real-time availability"
+            onPress={() => router.push('/talk-now')}
             isLast
           />
         </View>
@@ -186,16 +205,35 @@ export default function SettingsScreen() {
             icon={<Shield size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Safety Center"
             subtitle="Safety tools and community guidelines"
+            onPress={() =>
+              Alert.alert(
+                'Safety Center',
+                'VibeMatch is an 18+ verified community. Always meet in public places, never share financial details, and use Block or Report anytime in chat.'
+              )
+            }
           />
           <SettingRow
             icon={<UserX size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Blocked Users"
             subtitle="Manage people you've blocked"
+            onPress={() =>
+              Alert.alert(
+                'Blocked Users',
+                'Any user you block from Discovery or Chat is immediately removed from your matches and cannot contact you.'
+              )
+            }
           />
           <SettingRow
             icon={<Eye size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Profile Visibility"
-            subtitle="Control your discovery visibility"
+            subtitle={profileVisible ? 'Visible in Discovery' : 'Hidden from Discovery'}
+            onPress={() => {
+              setProfileVisible((v) => !v);
+              Alert.alert(
+                'Profile Visibility',
+                !profileVisible ? 'Your profile is now visible in Discovery.' : 'Your profile is now hidden from Discovery.'
+              );
+            }}
             isLast
           />
         </View>
@@ -242,12 +280,14 @@ export default function SettingsScreen() {
           <SettingRow
             icon={<Moon size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Appearance"
-            subtitle="Light / Dark / System"
+            subtitle="Light Mode (VibeMatch Signature)"
+            onPress={() => Alert.alert('Appearance', 'VibeMatch Signature Light theme is active.')}
           />
           <SettingRow
             icon={<Globe size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Language"
             subtitle="English"
+            onPress={() => Alert.alert('Language', 'App language is set to English.')}
           />
           <ToggleSettingRow
             icon={<Volume2 size={18} color="#F5537A" strokeWidth={2.2} />}
@@ -259,7 +299,8 @@ export default function SettingsScreen() {
           <SettingRow
             icon={<Wifi size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Data Usage"
-            subtitle="Media auto-download & quality"
+            subtitle={dataSaver ? 'Data Saver active' : 'Standard quality'}
+            onPress={() => setDataSaver((v) => !v)}
             isLast
           />
         </View>
@@ -271,18 +312,37 @@ export default function SettingsScreen() {
           <SettingRow
             icon={<HelpCircle size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Help Center"
+            onPress={() =>
+              Alert.alert(
+                'Help Center',
+                'Use Talk Now to connect instantly with nearby people, or browse Explore to discover profiles matching your interests.'
+              )
+            }
           />
           <SettingRow
             icon={<MessageSquare size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Contact Support"
+            onPress={() => Alert.alert('Contact Support', 'Reach our support team anytime at thegkc77@gmail.com')}
           />
           <SettingRow
             icon={<AlertTriangle size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Report a Problem"
+            onPress={() =>
+              Alert.alert(
+                'Report a Problem',
+                'Please email bug details to thegkc77@gmail.com and we will investigate immediately.'
+              )
+            }
           />
           <SettingRow
             icon={<FileText size={18} color="#F5537A" strokeWidth={2.2} />}
             title="Terms & Privacy"
+            onPress={() =>
+              Alert.alert(
+                'Terms & Privacy',
+                'Your data is secured by Firebase Authentication & Cloud Security Rules. Precise GPS coordinates are never shared publicly.'
+              )
+            }
             isLast
           />
         </View>

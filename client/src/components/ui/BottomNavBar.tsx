@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
-import { Zap, MessageSquare, User } from 'lucide-react-native';
+import { Compass, Zap, MessageSquare, User } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,6 +11,11 @@ export default function BottomNavBar() {
   const insets = useSafeAreaInsets();
 
   const navItems = [
+    {
+      name: 'Discover',
+      route: '/explore',
+      icon: Compass,
+    },
     {
       name: 'Talk Now',
       route: '/talk-now',

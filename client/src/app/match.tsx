@@ -5,11 +5,10 @@ import { Colors } from '../constants/theme';
 import Button from '../components/ui/Button';
 import Avatar from '../components/ui/Avatar';
 import { Sparkles, ArrowLeft } from 'lucide-react-native';
-import { findVibeMatch } from '../services/matching';
+import { findVibeMatch, fetchDiscoveryFeed } from '../services/matching';
 import { User } from '../data/mockData';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { getUserCache } from '../utils/storage';
-import { fetchCurrentUser } from '../services/auth';
 
 import { connectSocket, getSocket } from '../services/socket';
 
@@ -20,6 +19,7 @@ export default function MatchScreen() {
 
   const matchId = (params.matchId as string) || '';
   const matchedUserIdParam = (params.userId as string) || '';
+  const [currentMatchId, setCurrentMatchId] = useState(matchId);
 
   const [status, setStatus] = useState<'searching' | 'matched'>(matchId ? 'matched' : 'searching');
   const [myAvatar, setMyAvatar] = useState('');
@@ -130,6 +130,7 @@ export default function MatchScreen() {
         if (socket) {
           socket.on('talk:matched', (data: any) => {
             if (data?.matchId) {
+              setCurrentMatchId(data.matchId);
               setMatchedUser({
                 id: data.userId || 'partner',
                 name: data.name || 'Vibe Match Partner',
@@ -178,7 +179,7 @@ export default function MatchScreen() {
     const targetId = matchedUser?.id || matchedUserIdParam || 'partner';
     router.replace({
       pathname: '/chats/[id]',
-      params: { id: targetId, topic },
+      params: { id: targetId, topic, matchId: currentMatchId || matchId },
     });
   };
 

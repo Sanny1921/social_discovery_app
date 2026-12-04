@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Colors } from '../constants/theme';
 import VibeMatchLogo from '../components/ui/VibeMatchLogo';
+import { getAccessToken, getUserCache, isOnboardingCompleted, clearAuthStorage } from '../utils/storage';
+import { fetchUserProfile } from '../services/users';
 
 export default function SplashScreen() {
   const router = useRouter();
@@ -43,12 +45,43 @@ export default function SplashScreen() {
       ])
     ).start();
 
-    // Transition timer to welcome intro screen
-    const timer = setTimeout(() => {
-      router.replace('/intro' as any);
-    }, 2800);
+    let isMounted = true;
 
-    return () => clearTimeout(timer);
+    // Check existing session while splash animates
+    const determineNextScreen = async () => {
+      try {
+        const completed = await isOnboardingCompleted();
+        const token = await getAccessToken();
+        if (completed && token && token !== 'mock-otp-token') {
+          const profile = (await fetchUserProfile()) || (await getUserCache());
+          if (
+            profile &&
+            profile.name &&
+            !profile.name.startsWith('VibeUser_') &&
+            !profile.name.startsWith('Vibe_')
+          ) {
+            return '/talk-now';
+          }
+        }
+        // If user has not completed onboarding, clean any dummy/stale tokens
+        await clearAuthStorage();
+      } catch (err) {
+        console.warn('[SplashScreen] Session restore error:', err);
+      }
+      return '/intro';
+    };
+
+    const timer = setTimeout(async () => {
+      const destination = await determineNextScreen();
+      if (isMounted) {
+        router.replace(destination as any);
+      }
+    }, 2200);
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timer);
+    };
   }, [scaleAnim, opacityAnim, router]);
 
   return (

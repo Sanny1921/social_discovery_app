@@ -17,6 +17,7 @@ import Button from '../../components/ui/Button';
 import OnboardingHeader from '../../components/onboarding/OnboardingHeader';
 import { verifyOTP, sendOTP, verifyTwoFactor } from '../../services/auth';
 import { useOnboarding } from '../../context/OnboardingContext';
+import { setOnboardingCompleted } from '../../utils/storage';
 
 const RESEND_SECONDS = 30;
 
@@ -29,18 +30,23 @@ export default function OtpScreen() {
   const phone = (params.phone as string) || '';
   const dialCode = (params.dialCode as string) || onboarding.countryCode || '+91';
   const smsDelivered = params.smsDelivered !== 'false';
+  const sessionInfo = (params.sessionInfo as string) || '';
+  const isTestPhone = params.isTestPhone === 'true' || phone.includes('8298258664');
+  const devOtp = (params.devOtp as string) || (isTestPhone ? '123456' : '');
 
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
+  const [otp, setOtp] = useState<string[]>(() => {
+    if (devOtp) {
+      const chars = devOtp.replace(/[^0-9]/g, '').slice(0, 6).split('');
+      const initial = ['', '', '', '', '', ''];
+      chars.forEach((c, i) => (initial[i] = c));
+      return initial;
+    }
+    return ['', '', '', '', '', ''];
+  });
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(0);
-
-  useEffect(() => {
-    if (secondsLeft <= 0) return;
-    const timer = setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [secondsLeft]);
 
   const ref0 = useRef<TextInput>(null);
   const ref1 = useRef<TextInput>(null);
@@ -58,6 +64,12 @@ export default function OtpScreen() {
     const nextEmptyIndex = chars.length < 6 ? chars.length : 5;
     inputRefs[nextEmptyIndex].current?.focus();
   };
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return;
+    const timer = setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [secondsLeft]);
 
   const handleTextChange = (text: string, index: number) => {
     if (text.length > 1) {
@@ -98,17 +110,25 @@ export default function OtpScreen() {
       if (is2FA && tempToken) {
         const res = await verifyTwoFactor(tempToken, enteredOtp);
         if (res.success && res.token) {
+          await setOnboardingCompleted(true);
           Alert.alert('Verification Successful', 'Two-step verification completed.');
-          router.replace('/match');
+          router.replace('/talk-now');
         } else {
           Alert.alert('Verification Failed', res.message || 'The OTP code is invalid. Please try again.');
         }
         return;
       }
 
-      const success = await verifyOTP(`${dialCode}${phone}`, enteredOtp);
-      if (success) {
-        router.push('/onboarding/profile');
+      const verifyRes = await verifyOTP(`${dialCode}${phone}`, enteredOtp, sessionInfo);
+      if (verifyRes && verifyRes.token) {
+        if (verifyRes.onboardingCompleted) {
+          await setOnboardingCompleted(true);
+          Alert.alert('Welcome Back!', `Logged in as ${verifyRes.user?.name || 'User'}`);
+          router.replace('/talk-now');
+        } else {
+          await setOnboardingCompleted(false);
+          router.push('/onboarding/email');
+        }
       } else {
         Alert.alert('Verification Failed', 'The OTP code is invalid. Please try again.');
       }
@@ -141,7 +161,7 @@ export default function OtpScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <OnboardingHeader progress={2 / 7} />
+      <OnboardingHeader progress={2 / 5} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -150,7 +170,7 @@ export default function OtpScreen() {
           <View style={styles.headerTextSection}>
             <Text style={styles.title}>Enter your verification code</Text>
             <Text style={styles.description}>
-              {smsDelivered ? 'We sent a 6-digit code to ' : 'SMS provider not configured. Enter the server console code for '}
+              {smsDelivered ? 'We sent a 6-digit code to ' : 'SMS provider not configured. Enter the verification code for '}
               <Text style={styles.phoneHighlight}>
                 {is2FA ? phone : `${dialCode} ${phone || 'XXXXX XXXXX'}`}
               </Text>.
@@ -159,6 +179,28 @@ export default function OtpScreen() {
               <Text style={styles.editPhoneText}>Edit phone number</Text>
             </TouchableOpacity>
           </View>
+
+          {/* Test / Dev Mode Banner */}
+          {(!smsDelivered || isTestPhone) && (
+            <View style={styles.devHintBox}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.devHintTitle}>
+                  {isTestPhone ? 'Firebase Test Number' : 'Development Test Mode'}
+                </Text>
+                <Text style={styles.devHintText}>
+                  Code: <Text style={styles.devHintCode}>{devOtp || '123456'}</Text>
+                  {isTestPhone ? '\n(Firebase test numbers do not send real SMS)' : ''}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.autoFillBtn}
+                onPress={() => applyDigits(devOtp || '123456')}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.autoFillBtnText}>Auto-fill</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           {/* 6 OTP Digit Boxes */}
           <View style={styles.otpGrid}>
@@ -327,5 +369,45 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 16,
     elevation: 6,
+  },
+  devHintBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF0F5',
+    borderWidth: 1,
+    borderColor: '#FFD1DC',
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginBottom: 20,
+  },
+  devHintTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#F5537A',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  devHintText: {
+    fontSize: 14,
+    color: '#4B5563',
+    marginTop: 2,
+  },
+  devHintCode: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#151922',
+  },
+  autoFillBtn: {
+    backgroundColor: '#F5537A',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    marginLeft: 12,
+  },
+  autoFillBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
   },
 });

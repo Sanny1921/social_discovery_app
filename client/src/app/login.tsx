@@ -11,12 +11,13 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Mail, Lock, User } from 'lucide-react-native';
+import { Mail, Lock, User, Phone } from 'lucide-react-native';
 import { Colors } from '../constants/theme';
 import Button from '../components/ui/Button';
 import VibeMatchLogo from '../components/ui/VibeMatchLogo';
 
 import { registerUser, loginUser } from '../services/auth';
+import { setOnboardingCompleted } from '../utils/storage';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -69,8 +70,9 @@ export default function LoginScreen() {
           });
           return;
         }
+        await setOnboardingCompleted(true);
         Alert.alert('Success', 'Logged in successfully!');
-        router.replace('/match');
+        router.replace('/talk-now');
       }
     } catch (error: any) {
       Alert.alert('Authentication Failed', error?.message || 'Unable to authenticate. Please check your credentials.');
@@ -181,23 +183,15 @@ export default function LoginScreen() {
               <View style={styles.dividerLine} />
             </View>
 
-            {/* Social Authentication */}
-            <View style={styles.socialContainer}>
-              <TouchableOpacity
-                style={styles.socialButton}
-                activeOpacity={0.7}
-                onPress={() => router.replace('/onboarding/phone')}
-              >
-                <Text style={styles.socialBtnText}>Google</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.socialButton}
-                activeOpacity={0.7}
-                onPress={() => router.replace('/onboarding/phone')}
-              >
-                <Text style={styles.socialBtnText}>Apple</Text>
-              </TouchableOpacity>
-            </View>
+            {/* Phone Authentication */}
+            <TouchableOpacity
+              style={styles.phoneAuthButton}
+              activeOpacity={0.8}
+              onPress={() => router.push('/onboarding/phone')}
+            >
+              <Phone size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+              <Text style={styles.phoneAuthBtnText}>Continue with Phone Number</Text>
+            </TouchableOpacity>
 
             {/* Link at bottom */}
             <TouchableOpacity
@@ -368,24 +362,24 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     marginHorizontal: 12,
   },
-  socialContainer: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  socialButton: {
-    flex: 1,
+  phoneAuthButton: {
+    width: '100%',
     height: 48,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.pink,
+    flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: Colors.pink,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  socialBtnText: {
+  phoneAuthBtnText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text,
+    fontWeight: '700',
+    color: Colors.white,
   },
   cardFooter: {
     alignItems: 'center',
