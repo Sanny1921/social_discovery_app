@@ -38,13 +38,15 @@ jobs:
           cache: 'npm'
           cache-dependency-path: 'client/package-lock.json'
 
-      - name: Validate production environment configuration
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Validate production API URL
         run: |
           set -euo pipefail
-          if [ -z "${{ secrets.EXPO_TOKEN }}" ]; then
-            echo "::error::Missing EXPO_TOKEN GitHub Actions secret."
-            exit 1
-          fi
           if [ -n "${EXPO_PUBLIC_API_URL:-}" ] && echo "$EXPO_PUBLIC_API_URL" | grep -qiE '^https?://(localhost|127\.0\.0\.1)(:|/|$)'; then
             echo "::error::EXPO_PUBLIC_API_URL must be a publicly reachable URL, not localhost or 127.0.0.1."
             exit 1
@@ -56,55 +58,38 @@ jobs:
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
 
-      - name: Setup Expo and EAS CLI
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Generate native Android project (Expo Prebuild)
+        run: npx expo prebuild --platform android --clean --no-install
 
-      - name: Build Android Preview APK with EAS
-        id: eas_build
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release Android APK
         run: |
           set -euo pipefail
-          eas build --platform android --profile preview --non-interactive --wait --json > eas-build-output.json
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
 
-          APK_URL=$(node -e "
-            const fs = require('fs');
-            const raw = JSON.parse(fs.readFileSync('eas-build-output.json', 'utf8'));
-            const build = Array.isArray(raw) ? raw[0] : raw;
-            const url = build?.artifacts?.buildUrl || build?.artifacts?.applicationArchiveUrl || '';
-            if (!url) process.exit(1);
-            process.stdout.write(url);
-          ")
-
-          if [ -z "$APK_URL" ]; then
-            echo "::error::EAS build completed but no APK download URL was returned."
-            exit 1
-          fi
-
-          echo "apk_url=$APK_URL" >> "$GITHUB_OUTPUT"
-
-      - name: Download built APK
+      - name: Verify APK output
         run: |
           set -euo pipefail
-          curl -fsSL "${{ steps.eas_build.outputs.apk_url }}" -o VibeMatch-Android.apk
-          ls -lh VibeMatch-Android.apk
+          ls -lh android/app/build/outputs/apk/release/app-release.apk
 
       - name: Upload VibeMatch-Android-APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: VibeMatch-Android-APK
-          path: client/VibeMatch-Android.apk
+          path: client/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
-      - name: Write APK download link to job summary
+      - name: Write build summary
         if: success()
         run: |
           {
             echo "## VibeMatch Android APK Build Succeeded"
             echo ""
-            echo "- **Build Profile:** \`preview\` (internal APK, embedded JS bundle)"
+            echo "- **Build Mode:** Direct GitHub Actions Gradle Release APK (embedded JS bundle, zero queue)"
             echo "- **Android Package:** \`com.vibematch.app\`"
-            echo "- **Direct APK Download URL:** ${{ steps.eas_build.outputs.apk_url }}"
-            echo "- **GitHub Artifact:** \`VibeMatch-Android-APK\`"
+            echo "- **Download:** Open the **Artifacts** section below and click **\`VibeMatch-Android-APK\`**."
           } >> "$GITHUB_STEP_SUMMARY"
