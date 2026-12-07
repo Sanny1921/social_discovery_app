@@ -105,28 +105,6 @@ export default function IntroScreen() {
 
       {/* Footer Section */}
       <View style={styles.footer}>
-        {/* Pagination Dots */}
-        <View style={styles.dotsRow}>
-          {slides.map((_, i) => {
-            const dotWidth = scrollX.interpolate({
-              inputRange: [(i - 1) * width, i * width, (i + 1) * width],
-              outputRange: [7, 24, 7],
-              extrapolate: 'clamp',
-            });
-            const dotColor = scrollX.interpolate({
-              inputRange: [(i - 1) * width, i * width, (i + 1) * width],
-              outputRange: ['#F9CFDD', '#E8407F', '#F9CFDD'],
-              extrapolate: 'clamp',
-            });
-            return (
-              <Animated.View
-                key={i}
-                style={[styles.dot, { width: dotWidth, backgroundColor: dotColor }]}
-              />
-            );
-          })}
-        </View>
-
         {/* Continue / Get Started Button */}
         <TouchableOpacity
           onPress={handleContinue}
