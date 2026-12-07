@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, Animated, Platform, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, SafeAreaView, Animated, Platform, TouchableOpacity } from 'react-native';
+import { Text } from '../components/ui/AppText';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Colors } from '../constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Colors, Gradients } from '../constants/theme';
 import Button from '../components/ui/Button';
 import Avatar from '../components/ui/Avatar';
-import { Sparkles, ArrowLeft } from 'lucide-react-native';
+import { Sparkles, ArrowLeft, Heart } from 'lucide-react-native';
 import { findVibeMatch, fetchDiscoveryFeed } from '../services/matching';
 import { User } from '../data/mockData';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
@@ -185,6 +187,14 @@ export default function MatchScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      {status === 'matched' && (
+        <LinearGradient
+          colors={Gradients.brand}
+          start={{ x: 0.1, y: 0 }}
+          end={{ x: 0.9, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
       {status === 'searching' ? (
         <View style={styles.searchingContent}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
@@ -218,40 +228,44 @@ export default function MatchScreen() {
       ) : (
         <Animated.View style={[styles.matchedContent, { opacity: matchedOpacity, transform: [{ scale: matchedScale }] }]}>
           <Text style={styles.congratsTitle}>You found a vibe!</Text>
-          <Text style={styles.congratsSubtitle}>A new connection has been created.</Text>
+          <Text style={styles.congratsSubtitle}>
+            You and {matchedUser?.name || 'your match'} both love {topic.toLowerCase()}
+          </Text>
 
-          {/* Avatar split layout */}
+          {/* Overlapping avatars with heart */}
           <View style={styles.avatarsRow}>
-            <Avatar source={myAvatar} size={100} border borderColor={Colors.pink} />
-            <View style={styles.sparkleConnector}>
-              <Sparkles size={24} color={Colors.pink} fill={Colors.pink} />
+            <View style={[styles.avatarRing, styles.avatarLeft]}>
+              <Avatar source={myAvatar} size={132} />
             </View>
-            <Avatar source={matchedUser?.avatar || ''} size={100} border borderColor={Colors.pink} />
+            <View style={[styles.avatarRing, styles.avatarRight]}>
+              <Avatar source={matchedUser?.avatar || ''} size={132} />
+            </View>
+            <View style={styles.heartBadge}>
+              <Heart size={24} color={Colors.pink} fill={Colors.pink} />
+            </View>
           </View>
-
-          {matchedUser && (
-            <View style={styles.matchedNameRow}>
-              <Text style={styles.matchedNameText}>
-                {matchedUser.name}, {matchedUser.age}
-              </Text>
-              {matchedUser.verificationStatus === 'verified' && <VerifiedBadge size={16} />}
-            </View>
-          )}
 
           {/* Interests Card summary */}
           <View style={styles.interestCard}>
             <Text style={styles.interestCardLabel}>SHARED INTERESTS</Text>
-            <Text style={styles.interestCardText}>
-              You both want to talk about <Text style={styles.highlightText}>{topic}</Text>
+            <View style={styles.chipRow}>
+              {[topic, ...((matchedUser?.vibes || []).filter((v) => v.toLowerCase() !== topic.toLowerCase()))].slice(0, 3).map((v) => (
+                <View key={v} style={styles.chip}>
+                  <Text style={styles.chipText}>{v}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={styles.matchMeta}>
+              {matchedUser?.distance ? `${matchedUser.distance} away` : 'Nearby'}
+              {matchedUser?.online ? ' · Online now' : ''}
             </Text>
-            {matchedUser?.bio && (
-              <Text style={styles.matchBio}>&quot;{matchedUser.bio}&quot;</Text>
-            )}
           </View>
 
           {/* Action CTAs */}
           <View style={styles.actions}>
-            <Button onPress={handleStartChat} title="START CHAT" style={styles.chatBtn} />
+            <TouchableOpacity onPress={handleStartChat} style={styles.chatBtn} activeOpacity={0.85}>
+              <Text style={styles.chatBtnText}>Start chat</Text>
+            </TouchableOpacity>
             <TouchableOpacity onPress={() => router.replace('/talk-now')} style={styles.laterBtn} activeOpacity={0.6}>
               <Text style={styles.laterBtnText}>Maybe later</Text>
             </TouchableOpacity>
@@ -335,94 +349,123 @@ const styles = StyleSheet.create({
   matchedContent: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
+    justifyContent: 'flex-start',
+    paddingHorizontal: 22,
+    paddingTop: 72,
   },
   congratsTitle: {
-    fontSize: 28,
+    fontSize: 34,
     fontWeight: '800',
-    color: Colors.text,
+    color: '#FFFFFF',
     textAlign: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
+    letterSpacing: -0.5,
   },
   congratsSubtitle: {
-    fontSize: 15,
-    color: Colors.textSecondary,
+    fontSize: 16,
+    color: 'rgba(255,255,255,0.92)',
     fontWeight: '500',
     textAlign: 'center',
-    marginBottom: 40,
+    marginBottom: 36,
   },
   avatarsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    marginBottom: 40,
+    width: 290,
+    height: 190,
+    marginBottom: 30,
   },
-  sparkleConnector: {
+  avatarRing: {
+    position: 'absolute',
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarLeft: { left: 0, top: 0 },
+  avatarRight: { right: 0, top: 48 },
+  heartBadge: {
+    position: 'absolute',
+    left: 123,
+    top: 70,
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: Colors.veryLightPink,
-    borderWidth: 1.5,
-    borderColor: Colors.lightPink,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  matchedNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 16,
-  },
-  matchedNameText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: Colors.text,
+    shadowColor: '#7A0F40',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 6,
   },
   interestCard: {
     width: '100%',
-    maxWidth: 320,
     backgroundColor: Colors.white,
+    borderRadius: 26,
+    padding: 22,
+  },
+  interestCardLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.darkPink,
+    letterSpacing: 1.2,
+    marginBottom: 12,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 14,
+  },
+  chip: {
+    paddingHorizontal: 18,
+    paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1.5,
     borderColor: Colors.border,
-    padding: 20,
-    alignItems: 'center',
-    marginBottom: 40,
+    backgroundColor: Colors.white,
   },
-  interestCardLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: Colors.textSecondary,
-    letterSpacing: 1,
-    marginBottom: 8,
-  },
-  interestCardText: {
+  chipText: {
     fontSize: 15,
-    fontWeight: '600',
-    color: Colors.text,
-    textAlign: 'center',
+    fontWeight: '700',
+    color: Colors.darkPink,
   },
-  highlightText: {
-    color: Colors.pink,
-    fontWeight: '800',
+  matchMeta: {
+    fontSize: 15,
+    color: Colors.textSecondary,
+    fontWeight: '500',
   },
   matchBio: {
     fontSize: 13,
     color: Colors.textSecondary,
     fontWeight: '500',
     fontStyle: 'italic',
-    marginTop: 12,
-    textAlign: 'center',
+    marginTop: 10,
   },
   actions: {
-    width: '100%',
-    maxWidth: 320,
+    position: 'absolute',
+    bottom: 40,
+    left: 22,
+    right: 22,
     alignItems: 'center',
-    gap: 16,
+    gap: 10,
   },
   chatBtn: {
     width: '100%',
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chatBtnText: {
+    color: Colors.darkPink,
+    fontSize: 18,
+    fontWeight: '800',
   },
   laterBtn: {
     height: 48,
@@ -430,8 +473,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   laterBtnText: {
-    color: Colors.textSecondary,
-    fontSize: 15,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });

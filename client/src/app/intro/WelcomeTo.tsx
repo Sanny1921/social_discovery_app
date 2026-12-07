@@ -1,11 +1,6 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  Dimensions,
-} from 'react-native';
+import { View, StyleSheet, Image, Dimensions } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import VibeMatchLogo from '../../components/ui/VibeMatchLogo';
 
 const { width } = Dimensions.get('window');
@@ -14,7 +9,7 @@ const { width } = Dimensions.get('window');
 function HeaderHearts() {
   return (
     <View style={styles.heartContainer}>
-      <VibeMatchLogo size={48} color="#FF2B38" />
+      <VibeMatchLogo size={48} color="#E8407F" />
     </View>
   );
 }
@@ -91,7 +86,7 @@ const styles = StyleSheet.create({
   welcomeText: {
     fontSize: 34,
     fontWeight: '800',
-    color: '#18181B',
+    color: '#2A1020',
     textAlign: 'center',
     letterSpacing: -0.6,
     lineHeight: 40,
@@ -99,7 +94,7 @@ const styles = StyleSheet.create({
   brandText: {
     fontSize: 38,
     fontWeight: '900',
-    color: '#F43F5E',
+    color: '#E8407F',
     textAlign: 'center',
     letterSpacing: -0.8,
     lineHeight: 44,
@@ -154,14 +149,14 @@ const styles = StyleSheet.create({
   mainDescription: {
     fontSize: 18,
     fontWeight: '500',
-    color: '#18181B',
+    color: '#2A1020',
     textAlign: 'center',
     lineHeight: 28,
   },
   subDescription: {
     fontSize: 17,
     fontWeight: '500',
-    color: '#18181B',
+    color: '#2A1020',
     textAlign: 'center',
     lineHeight: 26,
     marginTop: 2,

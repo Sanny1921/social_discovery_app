@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, Pressable, Image, Alert, ScrollView, Dimensions } from 'react-native';
+import { View, StyleSheet, SafeAreaView, Pressable, Image, Alert, ScrollView, Dimensions } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Plus, X } from 'lucide-react-native';
@@ -9,22 +10,14 @@ import OnboardingHeader from '../../components/onboarding/OnboardingHeader';
 import { useOnboarding } from '../../context/OnboardingContext';
 import { saveUserPhotos } from '../../services/users';
 
-const PHOTO_TIPS = [
-  'Use a clear photo of yourself',
-  'Make sure your face is visible',
-  'Avoid heavily edited photos',
-  'Avoid group photos as your first photo',
-  'Use recent photos',
-];
-
 export default function PhotosScreen() {
   const router = useRouter();
   const onboarding = useOnboarding();
-  const [images, setImages] = useState<(string | null)[]>([null, null, null, null, null, null]);
+  const [images, setImages] = useState<(string | null)[]>([null, null, null, null]);
   const [, setLoading] = useState(false);
 
   const addedCount = images.filter((img) => img !== null).length;
-  const isValid = addedCount >= 1;
+  const isValid = addedCount >= 2;
 
   const handleSelectImage = async (index: number) => {
     // Request permission first
@@ -60,7 +53,7 @@ export default function PhotosScreen() {
     
     // Shift remaining images forward so there are no empty gaps
     const filtered = newImages.filter((img) => img !== null);
-    const padded = [...filtered, ...Array(6 - filtered.length).fill(null)];
+    const padded = [...filtered, ...Array(4 - filtered.length).fill(null)];
     setImages(padded);
   };
 
@@ -79,44 +72,45 @@ export default function PhotosScreen() {
     }
   };
 
-  const slotWidth = (Dimensions.get('window').width - 56) / 2; // (Screen width - horizontal paddings - gap) / 2
-  const slotHeight = slotWidth * (4 / 3);
+  const slotWidth = Math.floor((Math.min(Dimensions.get('window').width, 480) - 48 - 14) / 2); // (Screen width - horizontal paddings - gap) / 2
+  const slotHeight = slotWidth * 1.0;
 
   return (
     <SafeAreaView style={styles.container}>
       <OnboardingHeader progress={1} />
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.headerTextSection}>
-          <Text style={styles.title}>Add your photos</Text>
+          <Text style={styles.title}>Add your best photos</Text>
           <Text style={styles.description}>
-            Upload your photos to show your authentic vibe. Add 2 or more to unlock Talk Now voice sessions!
+            Add at least 2. Clear face photos get more matches.
           </Text>
         </View>
 
         {/* Progress label */}
         <View style={styles.progressLabelContainer}>
           <Text style={styles.progressLabelText}>
-            {addedCount >= 1 ? (
+            {addedCount >= 2 ? (
               <Text style={styles.successText}>
-                {addedCount} of 6 photos added {addedCount >= 2 ? '✓ (Talk Now unlocked)' : '✓'}
+                {addedCount} of 4 photos added ✓
               </Text>
             ) : (
-              <Text style={styles.progressText}>Add at least 1 photo to continue</Text>
+              <Text style={styles.progressText}>Add at least 2 photos to continue</Text>
             )}
           </Text>
         </View>
 
-        {/* 6 Slot Grid */}
+        {/* 4 Slot Grid */}
         <View style={styles.grid}>
           {images.map((imageUri, index) => {
-            const isMain = index === 0 && imageUri !== null;
+            const isMain = index === 0;
             return (
               <View
                 key={index}
                 style={[
                   styles.slot,
-                  { width: slotWidth, height: slotHeight },
+                  { width: '47.5%', aspectRatio: 1 },
                   imageUri ? styles.slotWithImage : styles.slotEmpty,
+                  !imageUri && index === addedCount ? styles.slotNext : null,
                 ]}
               >
                 {imageUri ? (
@@ -124,7 +118,7 @@ export default function PhotosScreen() {
                     <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
                     {isMain && (
                       <View style={styles.mainBadge}>
-                        <Text style={styles.mainBadgeText}>MAIN</Text>
+                        <Text style={styles.mainBadgeText}>Main</Text>
                       </View>
                     )}
                     <Pressable
@@ -139,6 +133,11 @@ export default function PhotosScreen() {
                     onPress={() => handleSelectImage(index)}
                     style={styles.emptyWrapper}
                   >
+                    {isMain && (
+                      <View style={styles.mainBadge}>
+                        <Text style={styles.mainBadgeText}>Main</Text>
+                      </View>
+                    )}
                     <View style={styles.plusCircle}>
                       <Plus size={24} color={Colors.pink} strokeWidth={2.5} />
                     </View>
@@ -150,20 +149,16 @@ export default function PhotosScreen() {
           })}
         </View>
 
-        {/* Photo tips */}
+        {/* Photo tip */}
         <View style={styles.tipsCard}>
-          <Text style={styles.tipsTitle}>Photo tips</Text>
-          {PHOTO_TIPS.map((tip) => (
-            <View key={tip} style={styles.tipRow}>
-              <Text style={styles.tipCheck}>✓</Text>
-              <Text style={styles.tipText}>{tip}</Text>
-            </View>
-          ))}
+          <Text style={styles.tipText}>
+            Tip: good light, no sunglasses. You will verify with a quick selfie next.
+          </Text>
         </View>
 
         <Button
           onPress={handleContinue}
-          title={addedCount >= 1 ? 'CONTINUE' : 'ADD AT LEAST 1 PHOTO'}
+          title="Continue"
           disabled={!isValid}
           style={styles.submitBtn}
         />
@@ -178,7 +173,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   scrollContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
     paddingTop: 20,
     paddingBottom: 40,
   },
@@ -187,10 +182,11 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   title: {
-    fontSize: 28,
+    fontSize: 32,
     fontWeight: '800',
     color: Colors.text,
-    marginBottom: 6,
+    letterSpacing: -0.6,
+    marginBottom: 8,
   },
   description: {
     fontSize: 15,
@@ -200,13 +196,8 @@ const styles = StyleSheet.create({
   },
   progressLabelContainer: {
     width: '100%',
-    backgroundColor: Colors.veryLightPink,
-    borderWidth: 1,
-    borderColor: Colors.lightPink,
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-    marginBottom: 24,
+    alignItems: 'flex-start',
+    marginBottom: 18,
   },
   progressLabelText: {
     fontSize: 14,
@@ -222,11 +213,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 16,
+    rowGap: 14,
     marginBottom: 32,
   },
   slot: {
-    borderRadius: 20,
+    borderRadius: 24,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -238,8 +229,12 @@ const styles = StyleSheet.create({
   slotEmpty: {
     borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: Colors.lightPink,
-    backgroundColor: Colors.veryLightPink,
+    borderColor: '#F3B4CB',
+    backgroundColor: Colors.white,
+  },
+  slotNext: {
+    borderColor: '#E8407F',
+    backgroundColor: '#FFE4EC',
   },
   imageWrapper: {
     flex: 1,
@@ -269,48 +264,37 @@ const styles = StyleSheet.create({
   plusCircle: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.white,
-    borderWidth: 1.5,
-    borderColor: Colors.lightPink,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: Colors.pink,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
   },
   addPhotoText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '700',
     color: Colors.pink,
   },
   mainBadge: {
     position: 'absolute',
-    bottom: 12,
+    top: 12,
     left: 12,
-    backgroundColor: Colors.pink,
-    paddingHorizontal: 8,
+    backgroundColor: Colors.white,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 12,
   },
   mainBadgeText: {
-    color: Colors.white,
-    fontSize: 10,
+    color: Colors.darkPink,
+    fontSize: 12,
     fontWeight: '800',
-    letterSpacing: 0.5,
   },
   submitBtn: {
     width: '100%',
   },
   tipsCard: {
     width: '100%',
-    backgroundColor: Colors.veryLightPink,
-    borderWidth: 1,
-    borderColor: Colors.lightPink,
+    backgroundColor: '#FFE4EC',
     borderRadius: 16,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     marginBottom: 24,
   },
   tipsTitle: {
@@ -331,10 +315,9 @@ const styles = StyleSheet.create({
     color: Colors.success,
   },
   tipText: {
-    flex: 1,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '500',
-    color: Colors.textSecondary,
-    lineHeight: 18,
+    color: Colors.darkPink,
+    lineHeight: 20,
   },
 });

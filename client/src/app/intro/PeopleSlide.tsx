@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, Dimensions } from 'react-native';
+import { View, StyleSheet, Dimensions } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Sparkles, Heart } from 'lucide-react-native';
 import { Avatar } from './Avatar';
@@ -10,7 +11,7 @@ const { width } = Dimensions.get('window');
 function TaglineSparkleLeft() {
   return (
     <Svg width={14} height={12} viewBox="0 0 14 12" fill="none" style={{ marginRight: 6 }}>
-      <Path d="M2 10L0 4M6 9V1M11 10L13 4" stroke="#F5537A" strokeWidth="2" strokeLinecap="round" />
+      <Path d="M2 10L0 4M6 9V1M11 10L13 4" stroke="#E8407F" strokeWidth="2" strokeLinecap="round" />
     </Svg>
   );
 }
@@ -18,7 +19,7 @@ function TaglineSparkleLeft() {
 function TaglineSparkleRight() {
   return (
     <Svg width={14} height={12} viewBox="0 0 14 12" fill="none" style={{ marginLeft: 6 }}>
-      <Path d="M2 4L0 10M7 1V9M12 4L14 10" stroke="#F5537A" strokeWidth="2" strokeLinecap="round" />
+      <Path d="M2 4L0 10M7 1V9M12 4L14 10" stroke="#E8407F" strokeWidth="2" strokeLinecap="round" />
     </Svg>
   );
 }
@@ -34,25 +35,25 @@ export function PeopleArt() {
         viewBox="0 0 340 320"
         fill="none"
       >
-        <Circle cx="170" cy="140" r="135" stroke="#FCE7F3" strokeWidth="1.2" strokeDasharray="4 6" />
-        <Circle cx="170" cy="140" r="95" stroke="#FCE7F3" strokeWidth="1.2" strokeDasharray="3 5" />
-        <Circle cx="265" cy="85" r="3.5" fill="#FFFFFF" stroke="#F5537A" strokeWidth="1.5" />
-        <Circle cx="95" cy="195" r="3.5" fill="#FFFFFF" stroke="#F5537A" strokeWidth="1.5" />
-        <Circle cx="215" cy="225" r="3.5" fill="#FFFFFF" stroke="#F5537A" strokeWidth="1.5" />
+        <Circle cx="170" cy="140" r="135" stroke="#F9CFDD" strokeWidth="1.2" strokeDasharray="4 6" />
+        <Circle cx="170" cy="140" r="95" stroke="#F9CFDD" strokeWidth="1.2" strokeDasharray="3 5" />
+        <Circle cx="265" cy="85" r="3.5" fill="#FFFFFF" stroke="#E8407F" strokeWidth="1.5" />
+        <Circle cx="95" cy="195" r="3.5" fill="#FFFFFF" stroke="#E8407F" strokeWidth="1.5" />
+        <Circle cx="215" cy="225" r="3.5" fill="#FFFFFF" stroke="#E8407F" strokeWidth="1.5" />
       </Svg>
 
       {/* Floating Faint Hearts around Orbit */}
       <View style={[styles.floatingHeart, { top: 18, right: '32%', transform: [{ rotate: '12deg' }], opacity: 0.6 }]}>
-        <Heart size={14} color="#F5537A" fill="#F5537A" />
+        <Heart size={14} color="#E8407F" fill="#E8407F" />
       </View>
       <View style={[styles.floatingHeart, { top: 50, left: '30%', transform: [{ rotate: '-10deg' }], opacity: 0.45 }]}>
-        <Heart size={12} color="#F5537A" fill="#F5537A" />
+        <Heart size={12} color="#E8407F" fill="#E8407F" />
       </View>
       <View style={[styles.floatingHeart, { top: 110, left: '10%', transform: [{ rotate: '-15deg' }], opacity: 0.7 }]}>
-        <Heart size={14} color="#F5537A" fill="#F5537A" />
+        <Heart size={14} color="#E8407F" fill="#E8407F" />
       </View>
       <View style={[styles.floatingHeart, { top: 105, right: '12%', transform: [{ rotate: '18deg' }], opacity: 0.65 }]}>
-        <Heart size={14} color="#F5537A" fill="#F5537A" />
+        <Heart size={14} color="#E8407F" fill="#E8407F" />
       </View>
 
       {/* Overlapping Hero Avatars with Center Sparkle Badge */}
@@ -64,7 +65,7 @@ export function PeopleArt() {
         />
 
         <View style={styles.sparkleBadge}>
-          <Sparkles size={20} color="#F5537A" fill="#F5537A" />
+          <Sparkles size={20} color="#E8407F" fill="#E8407F" />
         </View>
 
         <Avatar
@@ -95,7 +96,7 @@ export function PeopleSlide() {
         <View style={styles.titleRow}>
           <Text style={styles.titleDarkLine}>are </Text>
           <Text style={styles.titlePink}>out there.</Text>
-          <Heart size={24} color="#F5537A" strokeWidth={2.2} style={styles.titleHeart} />
+          <Heart size={24} color="#E8407F" strokeWidth={2.2} style={styles.titleHeart} />
         </View>
 
         {/* Supporting Description */}
@@ -112,7 +113,7 @@ const styles = StyleSheet.create({
     width,
     paddingHorizontal: 24,
     alignItems: 'center',
-    backgroundColor: '#FFF8FA',
+    backgroundColor: '#FFF1F5',
   },
   artBox: {
     width: '100%',
@@ -139,7 +140,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginHorizontal: -12,
     zIndex: 2,
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 10,
@@ -155,7 +156,7 @@ const styles = StyleSheet.create({
   peopleKicker: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#F5537A',
+    color: '#E8407F',
     textAlign: 'center',
   },
   textSection: {
@@ -165,7 +166,7 @@ const styles = StyleSheet.create({
   titleDark: {
     fontSize: 34,
     fontWeight: '900',
-    color: '#151922',
+    color: '#2A1020',
     textAlign: 'center',
     letterSpacing: -0.6,
     lineHeight: 40,
@@ -179,14 +180,14 @@ const styles = StyleSheet.create({
   titleDarkLine: {
     fontSize: 36,
     fontWeight: '900',
-    color: '#151922',
+    color: '#2A1020',
     letterSpacing: -0.6,
     lineHeight: 42,
   },
   titlePink: {
     fontSize: 36,
     fontWeight: '900',
-    color: '#F5537A',
+    color: '#E8407F',
     letterSpacing: -0.6,
     lineHeight: 42,
   },
@@ -196,7 +197,7 @@ const styles = StyleSheet.create({
   },
   description: {
     fontSize: 15,
-    color: '#687080',
+    color: '#7A6270',
     fontWeight: '400',
     textAlign: 'center',
     marginTop: 14,

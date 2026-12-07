@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
+import { Text } from './AppText';
 import { useRouter, usePathname } from 'expo-router';
-import { Compass, Zap, MessageSquare, User } from 'lucide-react-native';
+import { Compass, Heart, MessageSquare, User } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,14 +13,14 @@ export default function BottomNavBar() {
 
   const navItems = [
     {
-      name: 'Discover',
+      name: 'Explore',
       route: '/explore',
       icon: Compass,
     },
     {
-      name: 'Talk Now',
+      name: 'Matches',
       route: '/talk-now',
-      icon: Zap,
+      icon: Heart,
     },
     {
       name: 'Chats',
@@ -46,6 +47,7 @@ export default function BottomNavBar() {
             onPress={() => router.replace(item.route as any)}
             style={styles.navButton}
           >
+            <View style={[styles.activeDot, !isActive && { opacity: 0 }]} />
             <Icon
               size={22}
               color={isActive ? Colors.pink : Colors.textMuted}
@@ -65,8 +67,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     backgroundColor: Colors.white,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    borderTopWidth: 0,
     paddingTop: 8,
     justifyContent: 'space-around',
     alignItems: 'center',
@@ -80,7 +81,14 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    height: 48,
+    height: 56,
+  },
+  activeDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: Colors.pink,
+    marginBottom: 3,
   },
   navText: {
     fontSize: 11,

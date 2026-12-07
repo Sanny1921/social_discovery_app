@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { Text } from '../components/ui/AppText';
 import { ErrorBoundaryProps } from 'expo-router';
 
 export default function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {

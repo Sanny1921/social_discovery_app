@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Platform, Alert } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraView } from 'expo-camera';
 import { ArrowLeft } from 'lucide-react-native';

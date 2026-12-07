@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Dimensions, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Dimensions, TouchableOpacity } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -35,7 +36,7 @@ export function TalkNowArt() {
           cx="170"
           cy="172"
           r="138"
-          stroke="#FCE7F3"
+          stroke="#F9CFDD"
           strokeWidth="1.2"
           strokeDasharray="4 6"
         />
@@ -44,14 +45,14 @@ export function TalkNowArt() {
           cx="170"
           cy="172"
           r="104"
-          stroke="#FCE7F3"
+          stroke="#F9CFDD"
           strokeWidth="1.2"
           strokeDasharray="3 5"
         />
         {/* Horizontal Pulse Waveform */}
         <Path
           d="M 15 172 Q 30 155, 45 172 T 75 172 Q 85 142, 95 202 T 110 172 Q 120 152, 130 192 T 140 172 L 200 172 Q 210 152, 220 192 T 230 172 Q 245 142, 255 202 T 268 172 Q 282 155, 296 172 T 325 172"
-          stroke="#FCE7F3"
+          stroke="#F9CFDD"
           strokeWidth="1.8"
           strokeLinecap="round"
           opacity={0.85}
@@ -59,7 +60,7 @@ export function TalkNowArt() {
         {/* Dotted Connection Line to Online Badge */}
         <Path
           d="M 215 110 Q 235 115, 240 120"
-          stroke="#FCE7F3"
+          stroke="#F9CFDD"
           strokeWidth="1.2"
           strokeDasharray="2 3"
         />
@@ -67,10 +68,10 @@ export function TalkNowArt() {
 
       {/* Decorative Faint Hearts near Avatars & Button */}
       <View style={[styles.floatingHeart, { top: 22, right: '35%', opacity: 0.6, transform: [{ rotate: '12deg' }] }]}>
-        <Heart size={12} color="#F5537A" fill="#F5537A" />
+        <Heart size={12} color="#E8407F" fill="#E8407F" />
       </View>
       <View style={[styles.floatingHeart, { top: 125, left: '22%', opacity: 0.65, transform: [{ rotate: '-12deg' }] }]}>
-        <Heart size={14} color="#F5537A" fill="#F5537A" />
+        <Heart size={14} color="#E8407F" fill="#E8407F" />
       </View>
 
       {/* Social Presence Header: Overlapping Avatars + Online Status */}
@@ -101,14 +102,14 @@ export function TalkNowArt() {
       >
         <View style={styles.talkNowCircleWrap}>
           <LinearGradient
-            colors={['#F5537A', '#FF5E85']}
+            colors={['#E8407F', '#FF5E85']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.talkNowCircle}
           >
             {/* Heart Badge Inside Button */}
             <View style={styles.innerHeartBadge}>
-              <Heart size={15} color="#F5537A" fill="#F5537A" />
+              <Heart size={15} color="#E8407F" fill="#E8407F" />
             </View>
 
             <Text style={styles.talkNowText}>{'TALK\nNOW'}</Text>
@@ -120,16 +121,16 @@ export function TalkNowArt() {
       <View style={styles.talkChipsRow}>
         <TouchableOpacity onPress={() => setSelectedTopic('Gaming')} activeOpacity={0.8}>
           <Chip
-            icon={<Gamepad2 size={16} color={selectedTopic === 'Gaming' ? '#FFFFFF' : '#8B5CF6'} />}
+            icon={<Gamepad2 size={16} color={selectedTopic === 'Gaming' ? '#FFFFFF' : '#C2286A'} />}
             label="Gaming"
-            style={selectedTopic === 'Gaming' ? { backgroundColor: '#F5537A' } : undefined}
+            style={selectedTopic === 'Gaming' ? { backgroundColor: '#E8407F' } : undefined}
           />
         </TouchableOpacity>
         <TouchableOpacity onPress={() => setSelectedTopic('Hobbies')} activeOpacity={0.8}>
           <Chip
-            icon={<Sparkles size={16} color={selectedTopic === 'Hobbies' ? '#FFFFFF' : '#F5537A'} />}
+            icon={<Sparkles size={16} color={selectedTopic === 'Hobbies' ? '#FFFFFF' : '#E8407F'} />}
             label="Hobbies"
-            style={{ marginLeft: 14, backgroundColor: selectedTopic === 'Hobbies' ? '#F5537A' : undefined }}
+            style={{ marginLeft: 14, backgroundColor: selectedTopic === 'Hobbies' ? '#E8407F' : undefined }}
           />
         </TouchableOpacity>
       </View>
@@ -147,7 +148,7 @@ export function TalkNowSlide() {
         <Text style={styles.titleBlack}>Want to talk</Text>
         <View style={styles.titlePinkRow}>
           <Text style={styles.titlePink}>right now?</Text>
-          <Heart size={24} color="#F5537A" strokeWidth={2.2} style={styles.titleHeart} />
+          <Heart size={24} color="#E8407F" strokeWidth={2.2} style={styles.titleHeart} />
         </View>
 
         {/* Supporting Description */}
@@ -164,7 +165,7 @@ const styles = StyleSheet.create({
     width,
     paddingHorizontal: 24,
     alignItems: 'center',
-    backgroundColor: '#FFF8FA',
+    backgroundColor: '#FFF1F5',
   },
   artBox: {
     width: '100%',
@@ -217,7 +218,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   talkNowCircleWrap: {
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
     shadowRadius: 20,
@@ -263,7 +264,7 @@ const styles = StyleSheet.create({
   titleBlack: {
     fontSize: 32,
     fontWeight: '900',
-    color: '#151922',
+    color: '#2A1020',
     textAlign: 'center',
     letterSpacing: -0.5,
     lineHeight: 38,
@@ -277,7 +278,7 @@ const styles = StyleSheet.create({
   titlePink: {
     fontSize: 36,
     fontWeight: '900',
-    color: '#F5537A',
+    color: '#E8407F',
     letterSpacing: -0.5,
     lineHeight: 42,
   },
@@ -287,7 +288,7 @@ const styles = StyleSheet.create({
   },
   description: {
     fontSize: 15,
-    color: '#687080',
+    color: '#7A6270',
     fontWeight: '400',
     textAlign: 'center',
     marginTop: 14,

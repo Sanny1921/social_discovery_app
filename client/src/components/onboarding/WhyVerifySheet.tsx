@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, Modal, Pressable } from 'react-native';
+import { View, StyleSheet, Modal, Pressable } from 'react-native';
+import { Text } from '../ui/AppText';
 import { X, ShieldCheck } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
 import Button from '../ui/Button';
@@ -46,7 +47,7 @@ export default function WhyVerifySheet({ visible, onClose }: WhyVerifySheetProps
 
           <Text style={styles.learnMore}>Learn more about privacy</Text>
 
-          <Button onPress={onClose} title="GOT IT" style={styles.gotItBtn} />
+          <Button onPress={onClose} title="Got it" style={styles.gotItBtn} />
         </View>
       </View>
     </Modal>

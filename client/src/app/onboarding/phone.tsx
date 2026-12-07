@@ -1,17 +1,6 @@
 import React, { useState, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Pressable,
-  Alert,
-  TouchableOpacity,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, ScrollView, Pressable, Alert, TouchableOpacity } from 'react-native';
+import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { Phone, Shield, ShieldCheck, ArrowRight, Mail } from 'lucide-react-native';
 import Button from '../../components/ui/Button';
@@ -99,7 +88,7 @@ export default function PhoneScreen() {
             <TextInput
               ref={phoneInputRef}
               placeholder="Enter mobile number"
-              placeholderTextColor="#A0A6B2"
+              placeholderTextColor="#C9A9B8"
               keyboardType="number-pad"
               maxLength={country.digits}
               value={phone}
@@ -114,7 +103,7 @@ export default function PhoneScreen() {
 
           {/* Privacy Message */}
           <View style={styles.privacyContainer}>
-            <Shield size={18} color="#F5537A" style={styles.privacyIcon} />
+            <Shield size={18} color="#E8407F" style={styles.privacyIcon} />
             <Text style={styles.privacyText}>
               Your phone number won&apos;t be shown publicly on your profile.
             </Text>
@@ -136,15 +125,15 @@ export default function PhoneScreen() {
             onPress={() => router.push('/onboarding/email')}
             activeOpacity={0.7}
           >
-            <Mail size={16} color="#F5537A" style={{ marginRight: 8 }} />
-            <Text style={[styles.emailOptionText, { color: '#F5537A', fontWeight: '600' }]}>
+            <Mail size={16} color="#E8407F" style={{ marginRight: 8 }} />
+            <Text style={[styles.emailOptionText, { color: '#E8407F', fontWeight: '600' }]}>
               Or verify with Email instead
             </Text>
           </TouchableOpacity>
 
           {/* Bottom Trust Note */}
           <View style={styles.trustNoteContainer}>
-            <ShieldCheck size={16} color="#F5537A" style={{ marginRight: 6 }} />
+            <ShieldCheck size={16} color="#E8407F" style={{ marginRight: 6 }} />
             <Text style={styles.trustNoteText}>
               We never share your number with anyone.
             </Text>
@@ -158,7 +147,7 @@ export default function PhoneScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF8FA',
+    backgroundColor: '#FFF1F5',
   },
   keyboardView: {
     flex: 1,
@@ -175,7 +164,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#151922',
+    color: '#2A1020',
     letterSpacing: -0.6,
     lineHeight: 40,
     marginBottom: 10,
@@ -183,24 +172,24 @@ const styles = StyleSheet.create({
   description: {
     fontSize: 15,
     fontWeight: '400',
-    color: '#687080',
+    color: '#7A6270',
     lineHeight: 22,
   },
   highlightText: {
-    color: '#F5537A',
+    color: '#E8407F',
     fontWeight: '600',
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     width: '100%',
-    backgroundColor: '#FFF7F9',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
     borderRadius: 22,
     height: 64,
     paddingHorizontal: 16,
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 10,
@@ -208,9 +197,9 @@ const styles = StyleSheet.create({
   },
   inputContainerFocused: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#F5537A',
+    borderColor: '#E8407F',
     borderWidth: 2,
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
@@ -219,7 +208,7 @@ const styles = StyleSheet.create({
   divider: {
     width: 1,
     height: 28,
-    backgroundColor: '#F8DCE5',
+    backgroundColor: '#F7C6D8',
     marginHorizontal: 14,
   },
   phoneIcon: {
@@ -229,7 +218,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     fontWeight: '500',
-    color: '#151922',
+    color: '#2A1020',
     height: 48,
   },
   privacyContainer: {
@@ -245,7 +234,7 @@ const styles = StyleSheet.create({
   privacyText: {
     flex: 1,
     fontSize: 13,
-    color: '#687080',
+    color: '#7A6270',
     fontWeight: '400',
     lineHeight: 18,
   },
@@ -255,7 +244,7 @@ const styles = StyleSheet.create({
     borderRadius: 28,
   },
   activeSubmitBtn: {
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
     shadowRadius: 16,
@@ -270,7 +259,7 @@ const styles = StyleSheet.create({
   trustNoteText: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#687080',
+    color: '#7A6270',
   },
   emailOptionBtn: {
     flexDirection: 'row',
@@ -282,6 +271,6 @@ const styles = StyleSheet.create({
   emailOptionText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#687080',
+    color: '#7A6270',
   },
 });

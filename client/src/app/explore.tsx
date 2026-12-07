@@ -1,21 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  ScrollView,
-  TouchableOpacity,
-  Image,
-  ActivityIndicator,
-  RefreshControl,
-  Dimensions,
-  Modal,
-  Platform,
-  Alert,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Image, ActivityIndicator, RefreshControl, Dimensions, Modal, Platform, Alert } from 'react-native';
+import { Text } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
-import { Colors } from '../constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Colors, Gradients } from '../constants/theme';
+import { getUserCache } from '../utils/storage';
 import BottomNavBar from '../components/ui/BottomNavBar';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
 import {
@@ -26,6 +15,7 @@ import {
   Heart,
   X,
   UserX,
+  Settings,
 } from 'lucide-react-native';
 import { fetchDiscoveryFeed } from '../services/matching';
 import { User } from '../data/mockData';
@@ -43,6 +33,13 @@ export default function DiscoverScreen() {
   const [activeFilter, setActiveFilter] = useState('All');
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [myLocation, setMyLocation] = useState('');
+
+  useEffect(() => {
+    getUserCache().then((cached) => {
+      if (cached?.location) setMyLocation(cached.location);
+    });
+  }, []);
 
   const loadFeed = useCallback(async () => {
     try {
@@ -110,6 +107,11 @@ export default function DiscoverScreen() {
     });
   };
 
+  // Local-only "pass": hides the card for this session. No request is sent; it can reappear after a refresh.
+  const handlePass = (userId: string) => {
+    setUsers((prev) => prev.filter((u) => u.id !== userId));
+  };
+
   const handleBlockUser = (userId: string) => {
     Alert.alert(
       'Block User',
@@ -135,24 +137,19 @@ export default function DiscoverScreen() {
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <View style={styles.brandRow}>
-            <Text style={styles.brandVibe}>Vibe</Text>
-            <Text style={styles.brandMatch}>Match</Text>
-            <View style={styles.liveIndicator}>
-              <View style={styles.liveDot} />
-              <Text style={styles.liveText}>Nearby</Text>
-            </View>
-          </View>
-          <Text style={styles.headerSubtitle}>Discover compatible people nearby</Text>
+          <Text style={styles.headerSubtitle}>Near you</Text>
+          <TouchableOpacity style={styles.locationRow} activeOpacity={0.7} onPress={() => router.push('/onboarding/manual-location')}>
+            <Text style={styles.locationTitle}>{myLocation || 'Nearby'}</Text>
+            <Text style={styles.locationCaret}>▾</Text>
+          </TouchableOpacity>
         </View>
 
         <TouchableOpacity
-          style={styles.radarQuickBtn}
-          onPress={() => router.push('/talk-now')}
+          style={styles.settingsBtn}
+          onPress={() => router.push('/settings')}
           activeOpacity={0.8}
         >
-          <Zap size={18} color={Colors.white} fill={Colors.white} />
-          <Text style={styles.radarQuickText}>Talk Now</Text>
+          <Settings size={20} color={Colors.text} />
         </TouchableOpacity>
       </View>
 
@@ -211,81 +208,104 @@ export default function DiscoverScreen() {
             const distanceLabel = user.distance || '0.8 km away';
 
             return (
-              <TouchableOpacity
-                key={user.id}
-                style={styles.profileCard}
-                activeOpacity={0.92}
-                onPress={() => handleOpenProfile(user)}
-              >
-                {/* Hero Photo */}
-                <View style={styles.cardImageContainer}>
-                  {displayPhoto ? (
-                    <Image source={{ uri: displayPhoto }} style={styles.cardImage} resizeMode="cover" />
-                  ) : (
-                    <View style={styles.cardImageFallback}>
-                      <Text style={styles.fallbackInitials}>{user.name.charAt(0)}</Text>
-                    </View>
-                  )}
+              <View key={user.id}>
+                <TouchableOpacity
+                  style={styles.profileCard}
+                  activeOpacity={0.92}
+                  onPress={() => handleOpenProfile(user)}
+                >
+                  <View style={styles.cardImageContainer}>
+                    {displayPhoto ? (
+                      <Image source={{ uri: displayPhoto }} style={styles.cardImage} resizeMode="cover" />
+                    ) : (
+                      <LinearGradient
+                        colors={Gradients.avatar}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.cardImageFallback}
+                      />
+                    )}
 
-                  {/* Top Badges */}
-                  <View style={styles.cardTopRow}>
-                    <View style={styles.distanceBadge}>
-                      <MapPin size={12} color={Colors.white} />
-                      <Text style={styles.distanceText}>{distanceLabel}</Text>
-                    </View>
-                    {user.verificationStatus === 'verified' && <VerifiedBadge size={16} />}
-                  </View>
-
-                  {/* Gradient Overlay & Name */}
-                  <View style={styles.cardInfoOverlay}>
-                    <View style={styles.nameRow}>
-                      <Text style={styles.userName}>{user.name}</Text>
-                      {user.age > 0 && <Text style={styles.userAge}>, {user.age}</Text>}
-                    </View>
-
-                    {user.bio ? (
-                      <Text style={styles.userBio} numberOfLines={2}>
-                        {user.bio}
-                      </Text>
-                    ) : null}
-
-                    {/* Vibe Chips */}
-                    <View style={styles.vibesContainer}>
-                      {(user.vibes || []).slice(0, 3).map((vibe, idx) => (
-                        <View key={idx} style={styles.vibeBadge}>
-                          <Text style={styles.vibeBadgeText}>#{vibe}</Text>
+                    {/* Top badges */}
+                    <View style={styles.cardTopRow}>
+                      {user.online ? (
+                        <View style={styles.onlineBadge}>
+                          <View style={styles.onlineDot} />
+                          <Text style={styles.onlineText}>Online</Text>
                         </View>
-                      ))}
+                      ) : (
+                        <View />
+                      )}
+                      <View style={styles.distanceBadge}>
+                        <Text style={styles.distanceText}>{distanceLabel}</Text>
+                      </View>
                     </View>
 
-                    {/* Action Row */}
-                    <View style={styles.cardActionRow}>
-                      <TouchableOpacity
-                        style={styles.talkNowBtn}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          handleStartTalkNow(primaryVibe);
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <Zap size={16} color={Colors.white} fill={Colors.white} />
-                        <Text style={styles.talkNowText}>Talk Now</Text>
-                      </TouchableOpacity>
+                    {/* Dark gradient + name */}
+                    <LinearGradient
+                      colors={['rgba(90,10,50,0)', 'rgba(90,10,50,0.85)']}
+                      style={styles.cardInfoOverlay}
+                    >
+                      <View style={styles.nameRow}>
+                        <Text style={styles.userName}>{user.name}</Text>
+                        {user.age > 0 && <Text style={styles.userAge}>, {user.age}</Text>}
+                        {user.verificationStatus === 'verified' && (
+                          <Text style={styles.verifiedTick}>  ✓</Text>
+                        )}
+                      </View>
 
-                      <TouchableOpacity
-                        style={styles.chatIconBtn}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          handleDirectChat(user);
-                        }}
-                        activeOpacity={0.7}
-                      >
-                        <MessageCircle size={20} color={Colors.pink} />
-                      </TouchableOpacity>
-                    </View>
+                      {user.bio ? (
+                        <Text style={styles.userBio} numberOfLines={2}>
+                          {user.bio}
+                        </Text>
+                      ) : null}
+
+                      <View style={styles.vibesContainer}>
+                        {(user.vibes || []).slice(0, 3).map((vibe, idx) => (
+                          <View key={idx} style={styles.vibeBadge}>
+                            <Text style={styles.vibeBadgeText}>{vibe}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    </LinearGradient>
                   </View>
+                </TouchableOpacity>
+
+                {/* Action row */}
+                <View style={styles.cardActionRow}>
+                  <TouchableOpacity
+                    style={styles.passBtn}
+                    onPress={() => handlePass(user.id)}
+                    activeOpacity={0.8}
+                  >
+                    <X size={26} color={Colors.textSecondary} strokeWidth={2.5} />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.heartBtn}
+                    onPress={() => handleDirectChat(user)}
+                    activeOpacity={0.8}
+                  >
+                    <LinearGradient
+                      colors={Gradients.brand}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+                    <View style={{ zIndex: 2 }}>
+                      <Heart size={32} color={Colors.white} fill={Colors.white} />
+                    </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.talkNowBtn}
+                    onPress={() => handleStartTalkNow(primaryVibe)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.talkNowText}>Talk</Text>
+                  </TouchableOpacity>
                 </View>
-              </TouchableOpacity>
+              </View>
             );
           })}
           <View style={{ height: 100 }} />
@@ -418,9 +438,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     paddingTop: Platform.OS === 'ios' ? 12 : 24,
-    paddingBottom: 12,
+    paddingBottom: 14,
   },
   brandRow: {
     flexDirection: 'row',
@@ -439,7 +459,7 @@ const styles = StyleSheet.create({
   liveIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF2F4',
+    backgroundColor: '#FFE4EC',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 12,
@@ -458,9 +478,80 @@ const styles = StyleSheet.create({
     color: Colors.pink,
   },
   headerSubtitle: {
-    fontSize: 13,
+    fontSize: 14,
     color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     marginTop: 2,
+  },
+  locationCaret: {
+    fontSize: 20,
+    color: Colors.pink,
+    fontWeight: '800',
+  },
+  locationTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: Colors.text,
+    letterSpacing: -0.5,
+  },
+  settingsBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  onlineBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    gap: 6,
+  },
+  onlineDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.success,
+  },
+  onlineText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  passBtn: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heartBtn: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#C2286A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  verifiedTick: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   radarQuickBtn: {
     flexDirection: 'row',
@@ -482,30 +573,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   filterSection: {
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    paddingBottom: 10,
+    paddingBottom: 14,
   },
   filterScroll: {
-    paddingHorizontal: 20,
-    gap: 8,
+    paddingHorizontal: 22,
+    gap: 10,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 22,
     backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
   filterChipActive: {
     backgroundColor: Colors.pink,
-    borderColor: Colors.pink,
   },
   filterChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.textSecondary,
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.text,
   },
   filterChipTextActive: {
     color: Colors.white,
@@ -514,23 +600,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   feedContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    gap: 20,
+    paddingHorizontal: 22,
+    paddingTop: 4,
+    gap: 18,
   },
   profileCard: {
-    borderRadius: 24,
+    borderRadius: 30,
     overflow: 'hidden',
     backgroundColor: Colors.white,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
+    shadowColor: '#C2286A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
     elevation: 5,
   },
   cardImageContainer: {
     width: '100%',
-    height: 420,
+    height: 470,
     position: 'relative',
   },
   cardImage: {
@@ -562,46 +648,45 @@ const styles = StyleSheet.create({
   distanceBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
     gap: 4,
   },
   distanceText: {
-    color: Colors.white,
-    fontSize: 12,
-    fontWeight: '600',
+    color: Colors.text,
+    fontSize: 13,
+    fontWeight: '700',
   },
   cardInfoOverlay: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    padding: 16,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 70,
+    paddingBottom: 20,
   },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
   },
   userName: {
-    fontSize: 22,
+    fontSize: 30,
     fontWeight: '800',
     color: Colors.white,
   },
   userAge: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontSize: 30,
+    fontWeight: '800',
     color: Colors.white,
   },
   userBio: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.85)',
+    fontSize: 15,
+    color: 'rgba(255,255,255,0.92)',
     marginTop: 4,
-    lineHeight: 18,
+    lineHeight: 21,
   },
   vibesContainer: {
     flexDirection: 'row',
@@ -610,36 +695,38 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   vibeBadge: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 14,
   },
   vibeBadgeText: {
     color: Colors.white,
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
   },
   cardActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginTop: 14,
+    justifyContent: 'center',
+    gap: 18,
+    marginTop: 16,
   },
   talkNowBtn: {
-    flex: 1,
-    flexDirection: 'row',
+    height: 62,
+    minWidth: 100,
+    paddingHorizontal: 28,
+    borderRadius: 31,
+    backgroundColor: Colors.white,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.pink,
-    paddingVertical: 10,
-    borderRadius: 14,
-    gap: 6,
   },
   talkNowText: {
-    color: Colors.white,
-    fontWeight: '700',
-    fontSize: 14,
+    color: Colors.darkPink,
+    fontWeight: '800',
+    fontSize: 18,
   },
   chatIconBtn: {
     width: 44,
@@ -671,7 +758,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#FEF2F4',
+    backgroundColor: '#FFE4EC',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
@@ -794,7 +881,7 @@ const styles = StyleSheet.create({
   intentChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF2F4',
+    backgroundColor: '#FFE4EC',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 14,

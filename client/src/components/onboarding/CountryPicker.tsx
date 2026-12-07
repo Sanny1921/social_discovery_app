@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Modal, Pressable, FlatList, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Modal, Pressable, FlatList, TouchableOpacity } from 'react-native';
+import { Text } from '../ui/AppText';
 import { ChevronDown, X } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
 
@@ -37,7 +38,7 @@ export default function CountryPicker({ selected, onSelect }: CountryPickerProps
       >
         <Text style={styles.flagText}>{selected.flag}</Text>
         <Text style={styles.codeText}>{selected.dialCode}</Text>
-        <ChevronDown size={16} color="#687080" />
+        <ChevronDown size={16} color="#7A6270" />
       </TouchableOpacity>
 
       <Modal visible={visible} animationType="slide" transparent onRequestClose={() => setVisible(false)}>

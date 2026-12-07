@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import { View, StyleSheet, Animated } from 'react-native';
+import { Text } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
-import { Colors } from '../constants/theme';
-import VibeMatchLogo from '../components/ui/VibeMatchLogo';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Gradients } from '../constants/theme';
+import VibeMatchLogo, { VibeMatchWordmark } from '../components/ui/VibeMatchLogo';
 import { getAccessToken, getUserCache, isOnboardingCompleted, clearAuthStorage } from '../utils/storage';
 import { fetchUserProfile } from '../services/users';
 
@@ -52,18 +54,17 @@ export default function SplashScreen() {
       try {
         const completed = await isOnboardingCompleted();
         const token = await getAccessToken();
-        if (completed && token && token !== 'mock-otp-token') {
+        if (token && token !== 'mock-otp-token') {
           const profile = (await fetchUserProfile()) || (await getUserCache());
-          if (
-            profile &&
-            profile.name &&
-            !profile.name.startsWith('VibeUser_') &&
-            !profile.name.startsWith('Vibe_')
-          ) {
-            return '/talk-now';
+          if (profile) {
+            const hasRealName =
+              !!profile.name && !profile.name.startsWith('VibeUser_') && !profile.name.startsWith('Vibe_');
+            if (completed && hasRealName) return '/talk-now';
+            // Logged in but onboarding unfinished: resume instead of wiping the session
+            return '/onboarding/profile';
           }
         }
-        // If user has not completed onboarding, clean any dummy/stale tokens
+        // No usable session: clean any dummy/stale tokens
         await clearAuthStorage();
       } catch (err) {
         console.warn('[SplashScreen] Session restore error:', err);
@@ -85,67 +86,85 @@ export default function SplashScreen() {
   }, [scaleAnim, opacityAnim, router]);
 
   return (
-    <View style={styles.container}>
+    <LinearGradient colors={Gradients.brand} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={styles.container}>
+      <View style={styles.circleTop} />
+      <View style={styles.circleBottom} />
       <Animated.View style={[styles.content, { opacity: opacityAnim, transform: [{ scale: scaleAnim }] }]}>
-        {/* Heart logo SVG */}
         <View style={styles.logoContainer}>
-          <VibeMatchLogo size={110} color="#FF2B38" />
+          <VibeMatchLogo size={116} />
         </View>
-
-        {/* Brand Text */}
-        <View style={styles.textContainer}>
-          <Text style={styles.vibeText}>Vibe</Text>
-          <Text style={styles.matchText}>Match</Text>
-        </View>
-        <Text style={styles.tagline}>Hyperlocal vibes for the next generation.</Text>
+        <VibeMatchWordmark size={40} light style={styles.wordmark} />
+        <Text style={styles.tagline}>Hyperlocal vibes for the next generation</Text>
       </Animated.View>
-    </View>
+      <View style={styles.dots}>
+        <View style={[styles.dot, styles.dotActive]} />
+        <View style={styles.dot} />
+        <View style={styles.dot} />
+      </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
+  },
+  circleTop: {
+    position: 'absolute',
+    top: -80,
+    right: -90,
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+  },
+  circleBottom: {
+    position: 'absolute',
+    bottom: -90,
+    left: -100,
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
   content: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   logoContainer: {
-    width: 120,
-    height: 120,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: Colors.pink,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 5,
+    borderRadius: 30,
+    shadowColor: '#7A0F40',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 10,
   },
-  textContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 24,
-  },
-  vibeText: {
-    fontSize: 34,
-    fontWeight: '800',
-    color: '#8B5CF6',
-  },
-  matchText: {
-    fontSize: 34,
-    fontWeight: '800',
-    color: Colors.pink,
-    fontStyle: 'italic',
+  wordmark: {
+    marginTop: 22,
   },
   tagline: {
-    fontSize: 14,
-    color: Colors.textSecondary,
+    fontSize: 15,
+    color: 'rgba(255,255,255,0.92)',
     fontWeight: '500',
     marginTop: 12,
     textAlign: 'center',
+  },
+  dots: {
+    position: 'absolute',
+    bottom: 56,
+    flexDirection: 'row',
+    gap: 8,
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255,255,255,0.45)',
+  },
+  dotActive: {
+    backgroundColor: '#FFFFFF',
   },
 });

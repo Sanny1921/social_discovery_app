@@ -1,18 +1,10 @@
 import React, { useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  Animated,
-  Dimensions,
-  TouchableOpacity,
-  ScrollView,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, Animated, Dimensions, TouchableOpacity, ScrollView, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { Heart } from 'lucide-react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Gradients } from '../../constants/theme';
 import { WelcomeToSlide } from './WelcomeTo';
 import { FindVibeSlide } from './FindVibeSlide';
 import { StartLoveSlide } from './StartLoveSlide';
@@ -25,12 +17,12 @@ const { width } = Dimensions.get('window');
 
 const slides = [
   {
-    key: 'welcome-to',
-    Component: WelcomeToSlide,
-  },
-  {
     key: 'find-vibe',
     Component: FindVibeSlide,
+  },
+  {
+    key: 'welcome-to',
+    Component: WelcomeToSlide,
   },
   {
     key: 'start-love',
@@ -72,7 +64,7 @@ export default function IntroScreen() {
   const handleSkip = () => router.replace('/onboarding/phone');
   const handleGetStarted = () => router.push('/onboarding/phone');
   const handleContinue = () => {
-    if (activeIndex < slides.length - 1) {
+    if (activeIndex > 0 && activeIndex < slides.length - 1) {
       goToIndex(activeIndex + 1);
     } else {
       handleGetStarted();
@@ -123,7 +115,7 @@ export default function IntroScreen() {
             });
             const dotColor = scrollX.interpolate({
               inputRange: [(i - 1) * width, i * width, (i + 1) * width],
-              outputRange: ['#FCE7F3', '#F43F5E', '#FCE7F3'],
+              outputRange: ['#F9CFDD', '#E8407F', '#F9CFDD'],
               extrapolate: 'clamp',
             });
             return (
@@ -141,17 +133,23 @@ export default function IntroScreen() {
           activeOpacity={0.85}
           style={styles.continueBtn}
         >
+          <LinearGradient
+            colors={Gradients.brand}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0.4 }}
+            style={StyleSheet.absoluteFill}
+          />
           <View style={styles.btnContentRow}>
-            {isLast && (
+            {false && (
               <Heart size={18} color="#FFFFFF" fill="#FFFFFF" style={{ marginRight: 8 }} />
             )}
             <Text style={styles.continueBtnText}>
-              {isLast ? 'Get Started' : 'Continue'}
+              {activeIndex === 0 || isLast ? 'Get started' : 'Continue'}
             </Text>
           </View>
         </TouchableOpacity>
 
-        {isLast && (
+        {(activeIndex === 0 || isLast) && (
           <TouchableOpacity onPress={handleSkip} activeOpacity={0.6} style={styles.loginLink}>
             <View style={styles.loginLinkRow}>
               <Text style={styles.loginLinkText}>I already have an account</Text>
@@ -167,7 +165,7 @@ export default function IntroScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF8FA',
+    backgroundColor: '#FFF1F5',
   },
   skipRow: {
     height: 52,
@@ -181,7 +179,7 @@ const styles = StyleSheet.create({
   skipText: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#F43F5E',
+    color: '#E8407F',
   },
   footer: {
     paddingHorizontal: 24,
@@ -203,10 +201,11 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 58,
     borderRadius: 29,
-    backgroundColor: '#F43F5E',
+    backgroundColor: '#E8407F',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#F43F5E',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.32,
     shadowRadius: 16,
@@ -235,12 +234,12 @@ const styles = StyleSheet.create({
   loginLinkText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#F43F5E',
+    color: '#E8407F',
   },
   loginLinkArrow: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#F43F5E',
+    color: '#E8407F',
     marginLeft: 2,
   },
 });

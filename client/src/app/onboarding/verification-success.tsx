@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, SafeAreaView } from 'react-native';
+import { View, StyleSheet, SafeAreaView } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { BadgeCheck } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
@@ -27,7 +28,7 @@ export default function VerificationSuccessScreen() {
 
         <Button
           onPress={() => router.replace('/onboarding/profile-complete')}
-          title="CONTINUE"
+          title="Continue"
           style={styles.continueBtn}
         />
       </View>

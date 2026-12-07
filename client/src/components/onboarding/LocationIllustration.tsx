@@ -96,10 +96,10 @@ const styles = StyleSheet.create({
   cardContainer: {
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
-    backgroundColor: '#FFF0F5',
+    backgroundColor: '#FFF1F5',
     borderRadius: 24,
     borderWidth: 1.5,
-    borderColor: '#FCE3EA',
+    borderColor: '#F9CFDD',
     alignSelf: 'center',
     justifyContent: 'center',
     alignItems: 'center',

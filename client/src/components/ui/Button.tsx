@@ -1,7 +1,8 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ViewStyle, TextStyle, ActivityIndicator, View, StyleProp } from 'react-native';
+import { TouchableOpacity, StyleSheet, ViewStyle, TextStyle, ActivityIndicator, View, StyleProp } from 'react-native';
+import { Text } from './AppText';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors } from '../../constants/theme';
+import { Colors, Gradients } from '../../constants/theme';
 
 interface ButtonProps {
   onPress: () => void;
@@ -65,9 +66,9 @@ export default function Button({
         style={[styles.container, styles.touchableArea, style]}
       >
         <LinearGradient
-          colors={['#F5537A', '#E11D48']}
+          colors={Gradients.brand}
           start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          end={{ x: 1, y: 0.4 }}
           style={styles.gradient}
         >
           {renderContent()}
@@ -138,8 +139,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.pink,
   },
   btnDisabled: {
-    backgroundColor: '#FCDAE3',
-    borderColor: '#FCDAE3',
+    backgroundColor: '#F6B9CF',
+    borderColor: '#F6B9CF',
   },
   text: {
     fontSize: 16,

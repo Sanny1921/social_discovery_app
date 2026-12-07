@@ -1,16 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  ScrollView,
-  TouchableOpacity,
-  Switch,
-  Platform,
-  StatusBar,
-  Alert,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Switch, Platform, StatusBar, Alert } from 'react-native';
+import { Text } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { getTwoFactorStatus, enableTwoFactor, disableTwoFactor, logoutUser } from '../services/auth';
 import {
@@ -114,7 +104,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFF9FA" />
+      <StatusBar barStyle="dark-content" backgroundColor="#FFF1F5" />
 
       {/* Clean Top Header */}
       <View style={styles.header}>
@@ -124,7 +114,7 @@ export default function SettingsScreen() {
           activeOpacity={0.7}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <ArrowLeft size={22} color="#111111" strokeWidth={2.2} />
+          <ArrowLeft size={22} color="#2A1020" strokeWidth={2.2} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Settings</Text>
         <View style={{ width: 40 }} />
@@ -139,19 +129,19 @@ export default function SettingsScreen() {
           <Text style={styles.sectionTitle}>Account</Text>
 
           <SettingRow
-            icon={<User size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<User size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Edit Profile"
             subtitle="Update your photos, bio & personal details"
             onPress={() => router.push('/onboarding/profile')}
           />
           <SettingRow
-            icon={<Smartphone size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Smartphone size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Phone Number"
             subtitle="Manage your verified phone number"
             onPress={() => router.push('/onboarding/phone')}
           />
           <SettingRow
-            icon={<Mail size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Mail size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Email"
             subtitle="Manage your email address"
             onPress={() => router.push('/onboarding/email')}
@@ -164,25 +154,25 @@ export default function SettingsScreen() {
           <Text style={styles.sectionTitle}>Discovery & Matching</Text>
 
           <SettingRow
-            icon={<MapPin size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<MapPin size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Discovery Distance"
             subtitle={`People within ${distanceKm} km (tap to change)`}
             onPress={cycleDistance}
           />
           <SettingRow
-            icon={<Target size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Target size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Matching Preferences"
             subtitle="Age, interests & compatibility"
             onPress={() => router.push('/onboarding/interests')}
           />
           <SettingRow
-            icon={<Heart size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Heart size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Dating Preferences"
             subtitle="Control who you want to meet"
             onPress={() => router.push('/onboarding/intent')}
           />
           <SettingRow
-            icon={<Zap size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Zap size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Talk Now Preferences"
             subtitle="Manage your real-time availability"
             onPress={() => router.push('/talk-now')}
@@ -195,14 +185,14 @@ export default function SettingsScreen() {
           <Text style={styles.sectionTitle}>Privacy & Safety</Text>
 
           <ToggleSettingRow
-            icon={<Lock size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Lock size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Two-Step Verification"
             subtitle={twoFactorEnabled ? 'Active (protected by phone OTP)' : 'Protect your account with phone OTP'}
             value={twoFactorEnabled}
             onValueChange={handleToggle2FA}
           />
           <SettingRow
-            icon={<Shield size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Shield size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Safety Center"
             subtitle="Safety tools and community guidelines"
             onPress={() =>
@@ -213,7 +203,7 @@ export default function SettingsScreen() {
             }
           />
           <SettingRow
-            icon={<UserX size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<UserX size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Blocked Users"
             subtitle="Manage people you've blocked"
             onPress={() =>
@@ -224,7 +214,7 @@ export default function SettingsScreen() {
             }
           />
           <SettingRow
-            icon={<Eye size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Eye size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Profile Visibility"
             subtitle={profileVisible ? 'Visible in Discovery' : 'Hidden from Discovery'}
             onPress={() => {
@@ -243,28 +233,28 @@ export default function SettingsScreen() {
           <Text style={styles.sectionTitle}>Notifications</Text>
 
           <ToggleSettingRow
-            icon={<Sparkles size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Sparkles size={18} color="#E8407F" strokeWidth={2.2} />}
             title="New Matches"
             subtitle="Get notified when someone matches with you"
             value={newMatchesNotif}
             onValueChange={setNewMatchesNotif}
           />
           <ToggleSettingRow
-            icon={<MessageCircle size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<MessageCircle size={18} color="#E8407F" strokeWidth={2.2} />}
             title="New Messages"
             subtitle="Get notified when someone sends a message"
             value={newMessagesNotif}
             onValueChange={setNewMessagesNotif}
           />
           <ToggleSettingRow
-            icon={<Zap size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Zap size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Talk Now Requests"
             subtitle="Receive notifications for Talk Now"
             value={talkNowNotif}
             onValueChange={setTalkNowNotif}
           />
           <ToggleSettingRow
-            icon={<Bell size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Bell size={18} color="#E8407F" strokeWidth={2.2} />}
             title="App Notifications"
             subtitle="General VibeMatch updates"
             value={appUpdatesNotif}
@@ -278,26 +268,26 @@ export default function SettingsScreen() {
           <Text style={styles.sectionTitle}>App Preferences</Text>
 
           <SettingRow
-            icon={<Moon size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Moon size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Appearance"
             subtitle="Light Mode (VibeMatch Signature)"
             onPress={() => Alert.alert('Appearance', 'VibeMatch Signature Light theme is active.')}
           />
           <SettingRow
-            icon={<Globe size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Globe size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Language"
             subtitle="English"
             onPress={() => Alert.alert('Language', 'App language is set to English.')}
           />
           <ToggleSettingRow
-            icon={<Volume2 size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Volume2 size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Sound & Haptics"
             subtitle="Sounds and vibration feedback"
             value={soundHaptics}
             onValueChange={setSoundHaptics}
           />
           <SettingRow
-            icon={<Wifi size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<Wifi size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Data Usage"
             subtitle={dataSaver ? 'Data Saver active' : 'Standard quality'}
             onPress={() => setDataSaver((v) => !v)}
@@ -310,7 +300,7 @@ export default function SettingsScreen() {
           <Text style={styles.sectionTitle}>Support</Text>
 
           <SettingRow
-            icon={<HelpCircle size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<HelpCircle size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Help Center"
             onPress={() =>
               Alert.alert(
@@ -320,12 +310,12 @@ export default function SettingsScreen() {
             }
           />
           <SettingRow
-            icon={<MessageSquare size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<MessageSquare size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Contact Support"
             onPress={() => Alert.alert('Contact Support', 'Reach our support team anytime at thegkc77@gmail.com')}
           />
           <SettingRow
-            icon={<AlertTriangle size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<AlertTriangle size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Report a Problem"
             onPress={() =>
               Alert.alert(
@@ -335,7 +325,7 @@ export default function SettingsScreen() {
             }
           />
           <SettingRow
-            icon={<FileText size={18} color="#F5537A" strokeWidth={2.2} />}
+            icon={<FileText size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Terms & Privacy"
             onPress={() =>
               Alert.alert(
@@ -387,7 +377,7 @@ function SettingRow({ icon, title, subtitle, onPress, isLast }: SettingRowProps)
         <Text style={styles.rowTitle}>{title}</Text>
         {subtitle ? <Text style={styles.rowSubtitle}>{subtitle}</Text> : null}
       </View>
-      <ChevronRight size={18} color="#9CA3AF" strokeWidth={2} />
+      <ChevronRight size={18} color="#B79AA8" strokeWidth={2} />
     </TouchableOpacity>
   );
 }
@@ -421,7 +411,7 @@ function ToggleSettingRow({
         value={value}
         onValueChange={onValueChange}
         trackColor={{ false: '#E5E7EB', true: '#FFF1F5' }}
-        thumbColor={value ? '#F5537A' : '#9CA3AF'}
+        thumbColor={value ? '#E8407F' : '#B79AA8'}
         ios_backgroundColor="#E5E7EB"
       />
     </View>
@@ -431,7 +421,7 @@ function ToggleSettingRow({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF9FA',
+    backgroundColor: '#FFF1F5',
   },
   header: {
     height: 56,
@@ -439,9 +429,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    backgroundColor: '#FFF9FA',
+    backgroundColor: '#FFF1F5',
     borderBottomWidth: 1,
-    borderBottomColor: '#F3DCE3',
+    borderBottomColor: '#F7C6D8',
   },
   backBtn: {
     width: 40,
@@ -451,12 +441,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#F3DCE3',
+    borderColor: '#F7C6D8',
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#111111',
+    color: '#2A1020',
     letterSpacing: -0.4,
   },
   scrollContent: {
@@ -472,8 +462,8 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     marginBottom: 22,
     borderWidth: 1,
-    borderColor: '#F3DCE3',
-    shadowColor: '#F5537A',
+    borderColor: '#F7C6D8',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.04,
     shadowRadius: 8,
@@ -482,7 +472,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#111111',
+    color: '#2A1020',
     marginBottom: 12,
     letterSpacing: -0.3,
   },
@@ -511,13 +501,13 @@ const styles = StyleSheet.create({
   rowTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#111111',
+    color: '#2A1020',
     marginBottom: 2,
   },
   rowSubtitle: {
     fontSize: 13,
     fontWeight: '400',
-    color: '#6B7280',
+    color: '#7A6270',
     lineHeight: 18,
   },
   logoutBtn: {
@@ -525,13 +515,13 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#F5537A',
+    borderColor: '#E8407F',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,
     marginBottom: 20,
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -540,14 +530,14 @@ const styles = StyleSheet.create({
   logoutText: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#F5537A',
+    color: '#E8407F',
     letterSpacing: 0.3,
   },
   footerText: {
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '700',
-    color: '#9CA3AF',
+    color: '#B79AA8',
     marginBottom: 4,
   },
   versionText: {

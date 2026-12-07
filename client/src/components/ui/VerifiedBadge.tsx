@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { Text } from './AppText';
 import { BadgeCheck } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
 

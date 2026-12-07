@@ -1,15 +1,6 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  ScrollView,
-  TouchableOpacity,
-  Pressable,
-  Platform,
-  StatusBar,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Pressable, Platform, StatusBar } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -181,7 +172,7 @@ export default function InterestsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFF9FB" />
+      <StatusBar barStyle="dark-content" backgroundColor="#FFF1F5" />
 
       {/* Top Header Row with Back Button and Skip */}
       <View style={styles.topNavigation}>
@@ -191,7 +182,7 @@ export default function InterestsScreen() {
           activeOpacity={0.8}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <ArrowLeft size={20} color="#171717" strokeWidth={2.2} />
+          <ArrowLeft size={20} color="#2A1020" strokeWidth={2.2} />
         </TouchableOpacity>
         <TouchableOpacity
           onPress={async () => {
@@ -229,7 +220,7 @@ export default function InterestsScreen() {
           >
             <Sparkles
               size={14}
-              color={isMinRequirementMet ? '#F5537A' : '#6B7280'}
+              color={isMinRequirementMet ? '#E8407F' : '#7A6270'}
               strokeWidth={2}
             />
             <Text
@@ -257,7 +248,7 @@ export default function InterestsScreen() {
                 {isSelected ? (
                   /* Selected Pill Chip with Vibrant Coral/Pink Gradient */
                   <LinearGradient
-                    colors={['#F5537A', '#FF6B8B']}
+                    colors={['#E8407F', '#FF6B8B']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={[styles.chip, styles.chipSelected]}
@@ -267,14 +258,14 @@ export default function InterestsScreen() {
                     </View>
                     <Text style={styles.chipTextSelected}>{chip.name}</Text>
                     <View style={styles.checkCircle}>
-                      <Check size={12} color="#F5537A" strokeWidth={3} />
+                      <Check size={12} color="#E8407F" strokeWidth={3} />
                     </View>
                   </LinearGradient>
                 ) : (
                   /* Unselected Pill Chip */
                   <View style={[styles.chip, styles.chipUnselected]}>
                     <View style={styles.chipIconWrap}>
-                      {chip.renderIcon('#171717', 18)}
+                      {chip.renderIcon('#2A1020', 18)}
                     </View>
                     <Text style={styles.chipTextUnselected}>{chip.name}</Text>
                   </View>
@@ -298,7 +289,7 @@ export default function InterestsScreen() {
             style={styles.continueTouch}
           >
             <LinearGradient
-              colors={['#F5537A', '#FF6B8B']}
+              colors={['#E8407F', '#FF6B8B']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={[styles.continueButton, styles.continueButtonActive]}
@@ -330,7 +321,7 @@ export default function InterestsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF9FB',
+    backgroundColor: '#FFF1F5',
   },
   topNavigation: {
     height: 56,
@@ -342,7 +333,7 @@ const styles = StyleSheet.create({
   skipToAppText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#F5537A',
+    color: '#E8407F',
   },
   backButton: {
     width: 44,
@@ -350,10 +341,10 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#F3DCE3',
+    borderColor: '#F7C6D8',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 6,
@@ -370,18 +361,18 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 32,
     fontWeight: '900',
-    color: '#171717',
+    color: '#2A1020',
     letterSpacing: -0.6,
     lineHeight: 40,
     marginBottom: 8,
   },
   headingPink: {
-    color: '#F5537A',
+    color: '#E8407F',
   },
   subheading: {
     fontSize: 16,
     fontWeight: '400',
-    color: '#6B7280',
+    color: '#7A6270',
     lineHeight: 23,
   },
   counterRow: {
@@ -399,7 +390,7 @@ const styles = StyleSheet.create({
   counterPillActive: {
     backgroundColor: '#FFF1F5',
     borderWidth: 1,
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
   },
   counterPillWarning: {
     backgroundColor: '#F3F4F6',
@@ -409,10 +400,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   counterTextActive: {
-    color: '#F5537A',
+    color: '#E8407F',
   },
   counterTextMuted: {
-    color: '#6B7280',
+    color: '#7A6270',
   },
   chipGrid: {
     flexDirection: 'row',
@@ -430,15 +421,15 @@ const styles = StyleSheet.create({
   chipUnselected: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#F3DCE3',
-    shadowColor: '#F5537A',
+    borderColor: '#F7C6D8',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 5,
     elevation: 1.5,
   },
   chipSelected: {
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 10,
@@ -456,7 +447,7 @@ const styles = StyleSheet.create({
   chipTextUnselected: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#171717',
+    color: '#2A1020',
   },
   chipTextSelected: {
     fontSize: 15,
@@ -477,7 +468,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#FFF9FB',
+    backgroundColor: '#FFF1F5',
     paddingHorizontal: 20,
     paddingTop: 14,
     paddingBottom: Platform.OS === 'ios' ? 24 : 16,
@@ -497,14 +488,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   continueButtonActive: {
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.38,
     shadowRadius: 12,
     elevation: 6,
   },
   continueButtonDisabled: {
-    backgroundColor: '#FCE3EA',
+    backgroundColor: '#F9CFDD',
   },
   continueTextActive: {
     fontSize: 17,
@@ -530,11 +521,11 @@ const styles = StyleSheet.create({
   },
   progressDotActive: {
     width: 24,
-    backgroundColor: '#F5537A',
+    backgroundColor: '#E8407F',
   },
   progressDotInactive: {
     width: 8,
-    backgroundColor: '#F3DCE3',
+    backgroundColor: '#F7C6D8',
   },
 });
 

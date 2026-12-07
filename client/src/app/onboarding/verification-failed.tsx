@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, Linking, Alert } from 'react-native';
+import { View, StyleSheet, SafeAreaView, TouchableOpacity, Linking, Alert } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { AlertCircle } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
@@ -61,7 +62,7 @@ export default function VerificationFailedScreen() {
 
         <Button
           onPress={handleRetry}
-          title="TRY AGAIN"
+          title="Try again"
           style={styles.tryAgainBtn}
           loading={loading}
         />

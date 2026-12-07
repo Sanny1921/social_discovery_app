@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { Text } from '../ui/AppText';
 import { Colors } from '../../constants/theme';
 
 interface VerificationFrameProps {

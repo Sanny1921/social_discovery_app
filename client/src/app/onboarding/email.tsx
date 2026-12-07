@@ -1,17 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Pressable,
-  Alert,
-  TouchableOpacity,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, ScrollView, Pressable, Alert, TouchableOpacity } from 'react-native';
+import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { Mail, Shield, ArrowRight, CheckCircle2 } from 'lucide-react-native';
 import Button from '../../components/ui/Button';
@@ -59,20 +48,9 @@ export default function EmailOnboardingScreen() {
 
   const handleSendCode = async () => {
     if (!isValidEmail) return;
-    setLoading(true);
-    try {
-      const res = await sendEmailOTP(email.trim());
-      onboarding.setEmail(email.trim());
-      setEmailDelivered(res?.emailDelivered !== false);
-      setDevOtp(res?.otp || '123456');
-      setStep('verify');
-      setSecondsLeft(RESEND_SECONDS);
-    } catch (e: any) {
-      console.error(e);
-      Alert.alert('Error', e?.message || 'Unable to send email code. Please check your email address.');
-    } finally {
-      setLoading(false);
-    }
+    // Email OTP is not supported by the server yet: save the email and continue.
+    onboarding.setEmail(email.trim());
+    router.push('/onboarding/profile');
   };
 
   const applyDigits = (digits: string) => {
@@ -186,11 +164,11 @@ export default function EmailOnboardingScreen() {
                 onPress={() => emailInputRef.current?.focus()}
                 style={[styles.inputContainer, isFocused && styles.inputContainerFocused]}
               >
-                <Mail size={20} color="#F5537A" style={styles.mailIcon} />
+                <Mail size={20} color="#E8407F" style={styles.mailIcon} />
                 <TextInput
                   ref={emailInputRef}
                   placeholder="name@example.com"
-                  placeholderTextColor="#A0A6B2"
+                  placeholderTextColor="#C9A9B8"
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -209,7 +187,7 @@ export default function EmailOnboardingScreen() {
 
               {/* Security guarantee */}
               <View style={styles.privacyContainer}>
-                <Shield size={16} color="#F5537A" style={styles.privacyIcon} />
+                <Shield size={16} color="#E8407F" style={styles.privacyIcon} />
                 <Text style={styles.privacyText}>
                   We will never share or sell your email address.
                 </Text>
@@ -218,7 +196,7 @@ export default function EmailOnboardingScreen() {
               {/* CTA Button */}
               <Button
                 onPress={handleSendCode}
-                title="Send Verification Code"
+                title="Continue"
                 disabled={!isValidEmail}
                 loading={loading}
                 rightIcon={<ArrowRight size={20} color="#FFFFFF" />}
@@ -327,7 +305,7 @@ export default function EmailOnboardingScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF8FA',
+    backgroundColor: '#FFF1F5',
   },
   keyboardView: {
     flex: 1,
@@ -344,7 +322,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#151922',
+    color: '#2A1020',
     letterSpacing: -0.6,
     lineHeight: 40,
     marginBottom: 10,
@@ -352,24 +330,24 @@ const styles = StyleSheet.create({
   description: {
     fontSize: 15,
     fontWeight: '400',
-    color: '#687080',
+    color: '#7A6270',
     lineHeight: 22,
   },
   highlightText: {
-    color: '#F5537A',
+    color: '#E8407F',
     fontWeight: '700',
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     width: '100%',
-    backgroundColor: '#FFF7F9',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
     borderRadius: 22,
     height: 64,
     paddingHorizontal: 16,
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 10,
@@ -377,7 +355,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   inputContainerFocused: {
-    borderColor: '#F5537A',
+    borderColor: '#E8407F',
     backgroundColor: '#FFFFFF',
     shadowOpacity: 0.12,
   },
@@ -388,7 +366,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 17,
     fontWeight: '600',
-    color: '#151922',
+    color: '#2A1020',
     height: '100%',
   },
   privacyContainer: {
@@ -402,7 +380,7 @@ const styles = StyleSheet.create({
   },
   privacyText: {
     fontSize: 13,
-    color: '#687080',
+    color: '#7A6270',
     flex: 1,
     lineHeight: 18,
   },
@@ -413,7 +391,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   activeSubmitBtn: {
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
     shadowRadius: 16,
@@ -427,20 +405,20 @@ const styles = StyleSheet.create({
   skipBtnText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#8A92A0',
+    color: '#B79AA8',
   },
   editBtn: {
     marginTop: 8,
   },
   editPhoneText: {
     fontSize: 14,
-    color: '#F5537A',
+    color: '#E8407F',
     fontWeight: '600',
   },
   devHintBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFF0F5',
+    backgroundColor: '#FFF1F5',
     borderWidth: 1,
     borderColor: '#FFD1DC',
     borderRadius: 14,
@@ -451,7 +429,7 @@ const styles = StyleSheet.create({
   devHintTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#F5537A',
+    color: '#E8407F',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -463,10 +441,10 @@ const styles = StyleSheet.create({
   devHintCode: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#151922',
+    color: '#2A1020',
   },
   autoFillBtn: {
-    backgroundColor: '#F5537A',
+    backgroundColor: '#E8407F',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
@@ -492,21 +470,21 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
     textAlign: 'center',
-    color: '#151922',
+    color: '#2A1020',
   },
   otpInputEmpty: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
   },
   otpInputFilled: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#F5537A',
+    borderColor: '#E8407F',
   },
   otpInputFocused: {
-    backgroundColor: '#FFF7F9',
-    borderColor: '#F5537A',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E8407F',
     borderWidth: 2,
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -525,12 +503,12 @@ const styles = StyleSheet.create({
   },
   resendText: {
     fontSize: 14,
-    color: '#687080',
+    color: '#7A6270',
     fontWeight: '500',
   },
   resendHighlight: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#F5537A',
+    color: '#E8407F',
   },
 });

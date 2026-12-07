@@ -1,15 +1,6 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  TextInput,
-  TouchableOpacity,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
+import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Search, MapPin, X, Check } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
@@ -162,7 +153,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.white,
     borderWidth: 1.5,
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
   },
   headerTitle: {
     fontFamily: 'Outfit',
@@ -180,7 +171,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
     paddingHorizontal: 14,
     height: 52,
     shadowColor: Colors.pink,
@@ -221,7 +212,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginBottom: 10,
     borderWidth: 1.5,
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
     shadowColor: Colors.text,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
@@ -230,7 +221,7 @@ const styles = StyleSheet.create({
   },
   cityRowSelected: {
     borderColor: Colors.pink,
-    backgroundColor: '#FFF0F5',
+    backgroundColor: '#FFF1F5',
   },
   pinWrapper: {
     width: 36,

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, ScrollView } from 'react-native';
+import { View, StyleSheet, SafeAreaView, TouchableOpacity, ScrollView } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/theme';
 import Button from '../../components/ui/Button';
@@ -108,7 +109,7 @@ export default function IntentScreen() {
 
         <Button
           onPress={handleContinue}
-          title="CONTINUE"
+          title="Continue"
           disabled={!isValid}
           style={styles.submitBtn}
         />

@@ -1,20 +1,11 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Alert,
-  TouchableOpacity,
-} from 'react-native';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Alert, TouchableOpacity } from 'react-native';
+import { Text, TextInput } from '../components/ui/AppText';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Mail, Lock, User, Phone } from 'lucide-react-native';
 import { Colors } from '../constants/theme';
 import Button from '../components/ui/Button';
-import VibeMatchLogo from '../components/ui/VibeMatchLogo';
+import VibeMatchLogo, { VibeMatchWordmark } from '../components/ui/VibeMatchLogo';
 
 import { registerUser, loginUser } from '../services/auth';
 import { setOnboardingCompleted } from '../utils/storage';
@@ -90,10 +81,9 @@ export default function LoginScreen() {
         {/* Branding header */}
         <View style={styles.brandSection}>
           <View style={styles.logoContainer}>
-            <VibeMatchLogo size={60} color="#FF2B38" />
+            <VibeMatchLogo size={60} color="#E8407F" />
             <View style={styles.logoTextContainer}>
-              <Text style={styles.vibeText}>Vibe</Text>
-              <Text style={styles.matchText}>Match</Text>
+              <VibeMatchWordmark size={30} />
             </View>
           </View>
           <Text style={styles.tagline}>Hyperlocal vibes for the next generation.</Text>
@@ -238,7 +228,7 @@ const styles = StyleSheet.create({
   vibeText: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#8B5CF6',
+    color: '#C2286A',
   },
   matchText: {
     fontSize: 24,

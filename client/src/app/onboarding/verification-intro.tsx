@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, Alert } from 'react-native';
+import { View, StyleSheet, SafeAreaView, TouchableOpacity, Alert } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { useCameraPermissions } from 'expo-camera';
 import { ShieldCheck, User } from 'lucide-react-native';
@@ -73,7 +74,7 @@ export default function VerificationIntroScreen() {
           </Text>
 
           <View style={styles.permissionActions}>
-            <Button onPress={handleAllowCamera} title="ALLOW CAMERA" style={styles.allowBtn} loading={loading} />
+            <Button onPress={handleAllowCamera} title="Allow camera" style={styles.allowBtn} loading={loading} />
             <TouchableOpacity onPress={() => setStage('intro')} activeOpacity={0.6} disabled={loading}>
               <Text style={styles.notNowText}>Not now</Text>
             </TouchableOpacity>
@@ -102,7 +103,7 @@ export default function VerificationIntroScreen() {
         </View>
 
         <View style={styles.actions}>
-          <Button onPress={handleStart} title="START VERIFICATION" style={styles.startBtn} loading={loading} />
+          <Button onPress={handleStart} title="Start verification" style={styles.startBtn} loading={loading} />
           <TouchableOpacity
             onPress={() => setWhyVisible(true)}
             style={styles.whyBtn}

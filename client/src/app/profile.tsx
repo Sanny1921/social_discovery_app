@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, Switch, TouchableOpacity, Image, Modal, Alert, TextInput } from 'react-native';
+import { View, StyleSheet, SafeAreaView, ScrollView, Switch, TouchableOpacity, Image, Modal, Alert } from 'react-native';
+import { Text, TextInput } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { Colors } from '../constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Colors, Gradients } from '../constants/theme';
 import BottomNavBar from '../components/ui/BottomNavBar';
 import Avatar from '../components/ui/Avatar';
 import { Settings, Camera, Plus, Edit2, LogOut, Check, X, Image as ImageIcon } from 'lucide-react-native';
@@ -126,39 +128,51 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Profile</Text>
-        <View style={styles.headerActions}>
-          <TouchableOpacity onPress={() => router.push('/settings')} style={styles.headerBtn} activeOpacity={0.7}>
-            <Settings size={22} color={Colors.text} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleLogout} style={styles.headerBtn} activeOpacity={0.7}>
-            <LogOut size={22} color={Colors.pink} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* Gradient header */}
+        <LinearGradient
+          colors={Gradients.brand}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroHeader}
+        >
+          <View style={styles.headerActions}>
+            <TouchableOpacity onPress={handleLogout} style={styles.headerBtn} activeOpacity={0.7}>
+              <LogOut size={20} color={Colors.white} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push('/settings')} style={styles.headerBtn} activeOpacity={0.7}>
+              <Settings size={22} color={Colors.white} />
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Profile Card Summary */}
+        {/* Avatar + name */}
         <View style={styles.profileSummary}>
           <TouchableOpacity onPress={() => setPhotoModalVisible(true)} activeOpacity={0.85} style={styles.avatarWrapper}>
-            <Avatar source={profileAvatar} size={110} border borderColor={Colors.pink} />
-            <TouchableOpacity onPress={() => setPhotoModalVisible(true)} style={styles.editAvatarBtn} activeOpacity={0.8}>
+            <View style={styles.avatarRing}>
+              <Avatar source={profileAvatar} size={136} />
+            </View>
+            <View style={styles.editAvatarBtn}>
               <Camera size={16} color={Colors.white} />
-            </TouchableOpacity>
+            </View>
           </TouchableOpacity>
 
           <View style={styles.nameRow}>
             <Text style={styles.nameText}>
               {name}, {age}
             </Text>
-            {isVerified && <VerifiedBadge size={18} />}
+            {isVerified && <VerifiedBadge size={20} />}
           </View>
-          <Text style={styles.usernameText}>@{name.toLowerCase().replace(/\s+/g, '_')}</Text>
+          {currentUser?.location ? <Text style={styles.usernameText}>{currentUser.location}</Text> : null}
 
+          <TouchableOpacity onPress={handleOpenBioEdit} style={styles.editProfileBtn} activeOpacity={0.8}>
+            <Text style={styles.editProfileText}>Edit profile</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.cards}>
           {/* Availability Switch */}
-          <View style={styles.statusCard}>
+          <View style={[styles.card, styles.statusCard]}>
             <View style={styles.statusLabelContainer}>
               <View style={[styles.statusDot, { backgroundColor: isAvailable ? Colors.success : Colors.textMuted }]} />
               <Text style={styles.statusLabelText}>
@@ -168,53 +182,53 @@ export default function ProfileScreen() {
             <Switch
               value={isAvailable}
               onValueChange={setIsAvailable}
-              trackColor={{ false: Colors.border, true: Colors.lightPink }}
+              trackColor={{ false: Colors.border, true: Colors.secondaryPink }}
               thumbColor={isAvailable ? Colors.pink : Colors.textMuted}
             />
           </View>
+
+          {/* About */}
+          <TouchableOpacity onPress={handleOpenBioEdit} activeOpacity={0.8} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>ABOUT</Text>
+              <Edit2 size={15} color={Colors.pink} />
+            </View>
+            <Text style={styles.bioText}>{bio}</Text>
+          </TouchableOpacity>
+
+          {/* My Vibes tags */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>MY VIBES</Text>
+            </View>
+            <View style={styles.vibesGrid}>
+              {vibes.map((v) => (
+                <View key={v} style={styles.vibePill}>
+                  <Text style={styles.vibePillText}>{v}</Text>
+                </View>
+              ))}
+              <TouchableOpacity onPress={handleAddVibe} style={styles.addVibePill} activeOpacity={0.7}>
+                <Plus size={14} color={Colors.pink} style={{ marginRight: 4 }} />
+                <Text style={styles.addVibePillText}>Add more</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Looking For goals */}
+          <TouchableOpacity onPress={() => router.push('/onboarding/intent')} activeOpacity={0.8} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>LOOKING FOR</Text>
+              <Edit2 size={15} color={Colors.pink} />
+            </View>
+            <View style={styles.vibesGrid}>
+              {intents.map((goal) => (
+                <View key={goal} style={styles.vibePill}>
+                  <Text style={styles.vibePillText}>{goal}</Text>
+                </View>
+              ))}
+            </View>
+          </TouchableOpacity>
         </View>
-
-        {/* Bio segment */}
-        <TouchableOpacity onPress={handleOpenBioEdit} activeOpacity={0.8} style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Bio</Text>
-            <Edit2 size={16} color={Colors.pink} />
-          </View>
-          <Text style={styles.bioText}>{bio}</Text>
-        </TouchableOpacity>
-
-        {/* My Vibes tags */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>My Vibes</Text>
-          </View>
-          <View style={styles.vibesGrid}>
-            {vibes.map((v) => (
-              <View key={v} style={styles.vibePill}>
-                <Text style={styles.vibePillText}>{v}</Text>
-              </View>
-            ))}
-            <TouchableOpacity onPress={handleAddVibe} style={styles.addVibePill} activeOpacity={0.7}>
-              <Plus size={14} color={Colors.pink} style={{ marginRight: 4 }} />
-              <Text style={styles.addVibePillText}>Add more</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Looking For goals */}
-        <TouchableOpacity onPress={() => router.push('/onboarding/intent')} activeOpacity={0.8} style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Looking For</Text>
-            <Edit2 size={16} color={Colors.pink} />
-          </View>
-          <View style={styles.vibesGrid}>
-            {intents.map((goal) => (
-              <View key={goal} style={styles.intentCard}>
-                <Text style={styles.intentCardText}>{goal}</Text>
-              </View>
-            ))}
-          </View>
-        </TouchableOpacity>
       </ScrollView>
 
       {/* Photo Picker Modal */}
@@ -297,84 +311,100 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    backgroundColor: Colors.white,
+  scrollContent: {
+    paddingBottom: 110,
   },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: Colors.text,
+  heroHeader: {
+    height: 150,
+    borderBottomLeftRadius: 36,
+    borderBottomRightRadius: 36,
+    paddingHorizontal: 20,
+    paddingTop: 16,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-end',
   },
   headerBtn: {
     padding: 6,
-    marginLeft: 12,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 90,
+    marginLeft: 14,
   },
   profileSummary: {
     alignItems: 'center',
-    backgroundColor: Colors.white,
-    padding: 20,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginBottom: 16,
+    marginTop: -78,
+    paddingHorizontal: 20,
   },
   avatarWrapper: {
     position: 'relative',
-    marginBottom: 12,
+  },
+  avatarRing: {
+    width: 148,
+    height: 148,
+    borderRadius: 74,
+    borderWidth: 6,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#C2286A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
   },
   editAvatarBtn: {
     position: 'absolute',
-    bottom: 2,
-    right: 2,
+    right: 4,
+    bottom: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: Colors.pink,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: Colors.white,
+    justifyContent: 'center',
   },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: 6,
+    marginTop: 14,
   },
   nameText: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 28,
+    fontWeight: '800',
     color: Colors.text,
-    marginRight: 6,
+    letterSpacing: -0.4,
   },
   usernameText: {
-    fontSize: 14,
-    color: Colors.textMuted,
-    marginBottom: 16,
+    fontSize: 15,
+    color: Colors.textSecondary,
+    marginTop: 4,
+  },
+  editProfileBtn: {
+    marginTop: 14,
+    paddingHorizontal: 26,
+    paddingVertical: 10,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: Colors.pink,
+    backgroundColor: Colors.white,
+  },
+  editProfileText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.darkPink,
+  },
+  cards: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    gap: 12,
   },
   statusCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: Colors.lightPink,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 16,
-    width: '100%',
   },
   statusLabelContainer: {
     flexDirection: 'row',
@@ -387,34 +417,31 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   statusLabelText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
     color: Colors.text,
   },
   card: {
     backgroundColor: Colors.white,
-    padding: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginBottom: 14,
+    borderRadius: 24,
+    padding: 18,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   cardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.text,
-    marginBottom: 8,
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.darkPink,
+    letterSpacing: 1.2,
   },
   bioText: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-    lineHeight: 20,
+    fontSize: 16,
+    color: Colors.text,
+    lineHeight: 23,
   },
   vibesGrid: {
     flexDirection: 'row',
@@ -422,43 +449,32 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   vibePill: {
-    backgroundColor: Colors.lightPink,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    backgroundColor: Colors.white,
   },
   vibePillText: {
-    fontSize: 13,
-    color: Colors.pink,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.darkPink,
   },
   addVibePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.pink,
-    borderStyle: 'dashed',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  addVibePillText: {
-    fontSize: 13,
-    color: Colors.pink,
-    fontWeight: '600',
-  },
-  intentCard: {
-    backgroundColor: Colors.background,
-    borderWidth: 1,
-    borderColor: Colors.border,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: Colors.pink,
   },
-  intentCardText: {
-    fontSize: 13,
-    color: Colors.text,
-    fontWeight: '600',
+  addVibePillText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.pink,
   },
   modalOverlay: {
     flex: 1,

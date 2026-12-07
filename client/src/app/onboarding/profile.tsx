@@ -1,18 +1,7 @@
 import React, { useState, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  TouchableOpacity,
-  Pressable,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity, Pressable } from 'react-native';
+import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
-import { ArrowRight } from 'lucide-react-native';
 import Button from '../../components/ui/Button';
 import OnboardingHeader from '../../components/onboarding/OnboardingHeader';
 import { useOnboarding } from '../../context/OnboardingContext';
@@ -32,7 +21,12 @@ export default function ProfileInfoScreen() {
   const [year, setYear] = useState('');
 
   // Gender selection
-  const genders = ['Woman', 'Man', 'Non-binary', 'Prefer not to say'];
+  // Shown as Man / Woman / Other; values sent to the backend are unchanged (Other = Non-binary).
+  const genderOptions = [
+    { label: 'Man', value: 'Man' },
+    { label: 'Woman', value: 'Woman' },
+    { label: 'Other', value: 'Non-binary' },
+  ];
   const [selectedGender, setSelectedGender] = useState('');
 
   // Focus states for micro-interactions
@@ -138,13 +132,13 @@ export default function ProfileInfoScreen() {
           <View style={styles.headerTextSection}>
             <Text style={styles.title}>Tell us about you</Text>
             <Text style={styles.description}>
-              Share your details to customize your profile card.
+              This helps us find your people.
             </Text>
           </View>
 
           {/* First Name Field */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>FIRST NAME</Text>
+            <Text style={styles.sectionLabel}>First name</Text>
             <Pressable
               onPress={() => nameRef.current?.focus()}
               style={[
@@ -155,7 +149,7 @@ export default function ProfileInfoScreen() {
               <TextInput
                 ref={nameRef}
                 placeholder="What should we call you?"
-                placeholderTextColor="#A0A6B2"
+                placeholderTextColor="#C9A9B8"
                 value={name}
                 onChangeText={setName}
                 onFocus={() => setFocusedField('name')}
@@ -168,7 +162,7 @@ export default function ProfileInfoScreen() {
 
           {/* Date of Birth Field */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>DATE OF BIRTH</Text>
+            <Text style={styles.sectionLabel}>Date of birth</Text>
             <View style={styles.dobContainer}>
               <Pressable
                 onPress={() => dayRef.current?.focus()}
@@ -181,7 +175,7 @@ export default function ProfileInfoScreen() {
                 <TextInput
                   ref={dayRef}
                   placeholder="DD"
-                  placeholderTextColor="#A0A6B2"
+                  placeholderTextColor="#C9A9B8"
                   keyboardType="number-pad"
                   maxLength={2}
                   value={day}
@@ -204,7 +198,7 @@ export default function ProfileInfoScreen() {
                 <TextInput
                   ref={monthRef}
                   placeholder="MM"
-                  placeholderTextColor="#A0A6B2"
+                  placeholderTextColor="#C9A9B8"
                   keyboardType="number-pad"
                   maxLength={2}
                   value={month}
@@ -228,7 +222,7 @@ export default function ProfileInfoScreen() {
                 <TextInput
                   ref={yearRef}
                   placeholder="YYYY"
-                  placeholderTextColor="#A0A6B2"
+                  placeholderTextColor="#C9A9B8"
                   keyboardType="number-pad"
                   maxLength={4}
                   value={year}
@@ -246,20 +240,20 @@ export default function ProfileInfoScreen() {
             ) : isDateValid() ? (
               <Text style={styles.validText}>Age verified: 18+ ✓</Text>
             ) : (
-              <Text style={styles.hintText}>You must be 18 or older to join VibeMatch.</Text>
+              <Text style={styles.hintText}>You must be 18 or older to use VibeMatch.</Text>
             )}
           </View>
 
           {/* Gender selection */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>GENDER IDENTITY</Text>
+            <Text style={styles.sectionLabel}>I am</Text>
             <View style={styles.genderGrid}>
-              {genders.map((g) => {
-                const isSelected = selectedGender === g;
+              {genderOptions.map(({ label, value }) => {
+                const isSelected = selectedGender === value;
                 return (
                   <TouchableOpacity
-                    key={g}
-                    onPress={() => setSelectedGender(g)}
+                    key={value}
+                    onPress={() => setSelectedGender(value)}
                     activeOpacity={0.8}
                     style={[
                       styles.genderButton,
@@ -272,12 +266,17 @@ export default function ProfileInfoScreen() {
                         isSelected ? styles.genderTextActive : styles.genderTextInactive,
                       ]}
                     >
-                      {g}
+                      {label}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
+            <TouchableOpacity onPress={() => setSelectedGender('Prefer not to say')} activeOpacity={0.7}>
+              <Text style={[styles.preferText, selectedGender === 'Prefer not to say' && styles.preferTextActive]}>
+                {selectedGender === 'Prefer not to say' ? 'Prefer not to say ✓' : 'Prefer not to say'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Primary CTA */}
@@ -285,8 +284,7 @@ export default function ProfileInfoScreen() {
             onPress={handleContinue}
             title="Continue"
             disabled={!isValid || loading}
-            rightIcon={<ArrowRight size={20} color="#FFFFFF" />}
-            style={[styles.submitBtn, isValid ? styles.activeSubmitBtn : undefined]}
+                        style={[styles.submitBtn, isValid ? styles.activeSubmitBtn : undefined]}
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -297,7 +295,7 @@ export default function ProfileInfoScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF8FA',
+    backgroundColor: '#FFF1F5',
   },
   keyboardView: {
     flex: 1,
@@ -312,17 +310,17 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   title: {
-    fontSize: 30,
+    fontSize: 32,
     fontWeight: '800',
-    color: '#151922',
-    letterSpacing: -0.5,
-    lineHeight: 38,
-    marginBottom: 6,
+    color: '#2A1020',
+    letterSpacing: -0.6,
+    lineHeight: 40,
+    marginBottom: 8,
   },
   description: {
     fontSize: 15,
     fontWeight: '400',
-    color: '#687080',
+    color: '#7A6270',
     lineHeight: 22,
   },
   section: {
@@ -330,35 +328,29 @@ const styles = StyleSheet.create({
     marginBottom: 22,
   },
   sectionLabel: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#687080',
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#2A1020',
     marginBottom: 8,
-    letterSpacing: 1.2,
   },
   inputWrapper: {
-    backgroundColor: '#FFF7F9',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#F8DCE5',
-    borderRadius: 20,
-    height: 56,
+    borderColor: '#F7C6D8',
+    borderRadius: 16,
+    height: 58,
     paddingHorizontal: 18,
     justifyContent: 'center',
   },
   inputWrapperFocused: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#F5537A',
+    borderColor: '#E8407F',
     borderWidth: 2,
-    shadowColor: '#F5537A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 2,
   },
   textInput: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#151922',
+    color: '#2A1020',
     height: 48,
     width: '100%',
   },
@@ -377,36 +369,43 @@ const styles = StyleSheet.create({
   textInputCentered: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#151922',
+    color: '#2A1020',
     textAlign: 'center',
     height: 48,
     width: '100%',
   },
   genderGrid: {
+    flexDirection: 'row',
     gap: 10,
   },
+  preferText: {
+    marginTop: 12,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#B79AA8',
+  },
+  preferTextActive: {
+    color: '#E8407F',
+  },
   genderButton: {
-    height: 54,
-    borderRadius: 18,
+    height: 50,
+    borderRadius: 25,
     borderWidth: 1.5,
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    alignItems: 'center',
+    flex: 1,
+    paddingHorizontal: 8,
   },
   genderButtonActive: {
-    backgroundColor: '#F5537A',
-    borderColor: '#F5537A',
-    shadowColor: '#F5537A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
+    backgroundColor: '#E8407F',
+    borderColor: '#E8407F',
   },
   genderButtonInactive: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
   },
   genderText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '600',
   },
   genderTextActive: {
@@ -414,7 +413,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   genderTextInactive: {
-    color: '#151922',
+    color: '#2A1020',
   },
   submitBtn: {
     width: '100%',
@@ -423,7 +422,7 @@ const styles = StyleSheet.create({
     marginTop: 28,
   },
   activeSubmitBtn: {
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
     shadowRadius: 16,
@@ -443,7 +442,7 @@ const styles = StyleSheet.create({
   },
   hintText: {
     fontSize: 13,
-    color: '#8A92A0',
+    color: '#B79AA8',
     fontWeight: '500',
     marginTop: 8,
   },

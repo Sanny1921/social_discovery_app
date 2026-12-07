@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Image, StyleSheet, ViewStyle } from 'react-native';
-import { Colors } from '../../constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Colors, Gradients } from '../../constants/theme';
 
 interface AvatarProps {
   source?: string;
@@ -59,19 +60,25 @@ export default function Avatar({
       avatarUri.startsWith('/') ||
       avatarUri.includes('/'));
 
-  const imageSource = isUriString
-    ? { uri: avatarUri }
-    : typeof avatarUri === 'number'
-    ? avatarUri
-    : require('../../../assets/images/favicon.png');
+  const hasImage = isUriString || typeof avatarUri === 'number';
+  const imageSource = isUriString ? { uri: avatarUri } : (avatarUri as any);
 
   return (
     <View style={[styles.container, containerStyle, style]}>
-      <Image
-        source={imageSource}
-        style={imageStyle}
-        resizeMode="cover"
-      />
+      {hasImage ? (
+        <Image
+          source={imageSource}
+          style={imageStyle}
+          resizeMode="cover"
+        />
+      ) : (
+        <LinearGradient
+          colors={Gradients.avatar}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[imageStyle, { overflow: 'hidden' }]}
+        />
+      )}
       {showOnlineStatus && <View style={[styles.badge, badgeStyle]} />}
     </View>
   );

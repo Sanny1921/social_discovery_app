@@ -1,25 +1,25 @@
 import { Platform } from 'react-native';
 
 const lightTheme = {
-  background: '#FFF8FA',
-  text: '#151922',
-  textSecondary: '#687080',
-  textMuted: '#A0A7B5',
-  pink: '#F5537A',
-  primary: '#F5537A',
-  secondaryPink: '#FF7FA0',
+  background: '#FFF1F5',
+  text: '#2A1020',
+  textSecondary: '#7A6270',
+  textMuted: '#B79AA8',
+  pink: '#E8407F',
+  primary: '#E8407F',
+  secondaryPink: '#FF7AA8',
   surface: '#FFFFFF',
-  darkPink: '#E43E66',
-  lightPink: '#FFF1F5',
-  veryLightPink: '#FFF8FA',
-  inactiveProgress: '#FCE3EA',
+  darkPink: '#C2286A',
+  lightPink: '#FFE4EC',
+  veryLightPink: '#FFF1F5',
+  inactiveProgress: '#F9CFDD',
   success: '#35C759',
   successLight: '#E5F9EA',
-  border: '#F8DCE5',
+  border: '#F7C6D8',
   white: '#FFFFFF',
-  purple: '#8B5CF6',
-  backgroundElement: '#FFF1F5',
-  backgroundSelected: '#FFF1F5',
+  purple: '#C2286A',
+  backgroundElement: '#FFE4EC',
+  backgroundSelected: '#FFE4EC',
 } as const;
 
 const darkTheme = {
@@ -60,3 +60,10 @@ export const Spacing = {
 
 export const MaxContentWidth = 800;
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
+
+/** Brand gradient used by buttons, headers and full-bleed pink screens. */
+export const Gradients = {
+  brand: ['#FF7AA8', '#C2286A'] as const,
+  brandSoft: ['#FF7AA8', '#E8407F'] as const,
+  avatar: ['#FBB0CA', '#F0508C'] as const,
+};

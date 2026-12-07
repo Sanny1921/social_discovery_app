@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView } from 'react-native';
+import { View, StyleSheet, SafeAreaView } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/theme';
 import Button from '../../components/ui/Button';
@@ -30,7 +31,7 @@ export default function ProfileCompleteScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
         <View style={styles.logoContainer}>
-          <VibeMatchLogo size={100} color="#FF2B38" />
+          <VibeMatchLogo size={100} color="#E8407F" />
         </View>
 
         <Text style={styles.title}>You&apos;re ready to find your vibe.</Text>
@@ -40,7 +41,7 @@ export default function ProfileCompleteScreen() {
 
         {isVerified && <VerifiedBadge variant="label" size={15} />}
 
-        <Button onPress={handleStartTalking} title="START TALKING" style={styles.startBtn} />
+        <Button onPress={handleStartTalking} title="Start talking" style={styles.startBtn} />
       </View>
     </SafeAreaView>
   );

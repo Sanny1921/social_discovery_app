@@ -1,16 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Alert,
-  TouchableOpacity,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform, ScrollView, Alert, TouchableOpacity } from 'react-native';
+import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowRight } from 'lucide-react-native';
 import Button from '../../components/ui/Button';
@@ -259,7 +249,7 @@ export default function OtpScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF8FA',
+    backgroundColor: '#FFF1F5',
   },
   keyboardView: {
     flex: 1,
@@ -276,7 +266,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 30,
     fontWeight: '800',
-    color: '#151922',
+    color: '#2A1020',
     letterSpacing: -0.5,
     lineHeight: 38,
     marginBottom: 10,
@@ -284,13 +274,13 @@ const styles = StyleSheet.create({
   description: {
     fontSize: 15,
     fontWeight: '400',
-    color: '#687080',
+    color: '#7A6270',
     lineHeight: 22,
     marginBottom: 8,
   },
   phoneHighlight: {
     fontWeight: '600',
-    color: '#151922',
+    color: '#2A1020',
   },
   editBtn: {
     marginTop: 4,
@@ -299,7 +289,7 @@ const styles = StyleSheet.create({
   editPhoneText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#F5537A',
+    color: '#E8407F',
   },
   otpGrid: {
     flexDirection: 'row',
@@ -310,6 +300,7 @@ const styles = StyleSheet.create({
   },
   otpInput: {
     flex: 1,
+    minWidth: 0,
     maxWidth: 60,
     aspectRatio: 1,
     borderRadius: 12,
@@ -317,21 +308,21 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
     textAlign: 'center',
-    color: '#151922',
+    color: '#2A1020',
   },
   otpInputEmpty: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
   },
   otpInputFilled: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#F5537A',
+    borderColor: '#E8407F',
   },
   otpInputFocused: {
-    backgroundColor: '#FFF7F9',
-    borderColor: '#F5537A',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E8407F',
     borderWidth: 2,
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -350,13 +341,13 @@ const styles = StyleSheet.create({
   },
   resendText: {
     fontSize: 14,
-    color: '#687080',
+    color: '#7A6270',
     fontWeight: '500',
   },
   resendHighlight: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#F5537A',
+    color: '#E8407F',
   },
   submitBtn: {
     width: '100%',
@@ -364,7 +355,7 @@ const styles = StyleSheet.create({
     borderRadius: 28,
   },
   activeSubmitBtn: {
-    shadowColor: '#F5537A',
+    shadowColor: '#E8407F',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
     shadowRadius: 16,
@@ -373,7 +364,7 @@ const styles = StyleSheet.create({
   devHintBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFF0F5',
+    backgroundColor: '#FFF1F5',
     borderWidth: 1,
     borderColor: '#FFD1DC',
     borderRadius: 14,
@@ -384,7 +375,7 @@ const styles = StyleSheet.create({
   devHintTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#F5537A',
+    color: '#E8407F',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -396,10 +387,10 @@ const styles = StyleSheet.create({
   devHintCode: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#151922',
+    color: '#2A1020',
   },
   autoFillBtn: {
-    backgroundColor: '#F5537A',
+    backgroundColor: '#E8407F',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,

@@ -1,20 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  FlatList,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  TouchableOpacity,
-  Modal,
-  ScrollView,
-  Alert,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, Modal, ScrollView, Alert } from 'react-native';
+import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Colors } from '../../constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Colors, Gradients } from '../../constants/theme';
 import Avatar from '../../components/ui/Avatar';
 import Button from '../../components/ui/Button';
 import { ArrowLeft, Send, Plus, MoreVertical, MapPin, Calendar, Clock, X } from 'lucide-react-native';
@@ -346,7 +335,7 @@ export default function ChatRoomScreen() {
           <View style={styles.inviteCard}>
             <View style={styles.inviteCardHeader}>
               <Calendar size={15} color={Colors.pink} />
-              <Text style={styles.inviteCardTitle}>Meetup Invitation</Text>
+              <Text style={styles.inviteCardTitle}>Meetup invitation</Text>
             </View>
             
             <View style={styles.inviteDetailRow}>
@@ -355,7 +344,7 @@ export default function ChatRoomScreen() {
             </View>
             <View style={styles.inviteDetailRow}>
               <Clock size={13} color={Colors.textSecondary} />
-              <Text style={styles.inviteDetailText}>{details.date} at {details.time}</Text>
+              <Text style={styles.inviteDetailText}>{details.date} · {details.time}</Text>
             </View>
             {details.note ? (
               <Text style={styles.inviteNote}>&quot;{details.note}&quot;</Text>
@@ -367,16 +356,22 @@ export default function ChatRoomScreen() {
               ) : (
                 <View style={styles.inviteActions}>
                   <TouchableOpacity
+                    onPress={() => handleAcceptInvite(item.id)}
+                    style={[styles.inviteActionBtn, styles.acceptBtn]}
+                  >
+                    <LinearGradient
+                      colors={Gradients.brand}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+                    <Text style={styles.acceptText}>Accept</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
                     onPress={() => handleDeclineInvite(item.id)}
                     style={[styles.inviteActionBtn, styles.declineBtn]}
                   >
                     <Text style={styles.declineText}>Decline</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => handleAcceptInvite(item.id)}
-                    style={[styles.inviteActionBtn, styles.acceptBtn]}
-                  >
-                    <Text style={styles.acceptText}>Accept</Text>
                   </TouchableOpacity>
                 </View>
               )
@@ -400,6 +395,14 @@ export default function ChatRoomScreen() {
             isMe ? styles.myBubble : styles.theirBubble,
           ]}
         >
+          {isMe && (
+            <LinearGradient
+              colors={Gradients.brand}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
           <Text style={[styles.bubbleText, isMe ? styles.myBubbleText : styles.theirBubbleText]}>
             {item.text}
           </Text>
@@ -416,7 +419,7 @@ export default function ChatRoomScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ArrowLeft size={22} color={Colors.text} />
+          <ArrowLeft size={22} color={Colors.darkPink} />
         </TouchableOpacity>
         
         {recipient && (
@@ -424,11 +427,12 @@ export default function ChatRoomScreen() {
             <Avatar source={recipient.avatar} size={40} showOnlineStatus online={recipient.online} />
             <View style={styles.headerNameWrapper}>
               <View style={styles.headerNameRow}>
-                <Text style={styles.headerName}>{recipient.name}</Text>
+                <Text style={styles.headerName}>{recipient.name}{recipient.age ? `, ${recipient.age}` : ''}</Text>
                 {recipient.verificationStatus === 'verified' && <VerifiedBadge size={13} />}
               </View>
-              <Text style={styles.headerStatus}>
-                {recipient.online ? 'Online now' : 'Offline'}
+              <Text style={[styles.headerStatus, recipient.online && styles.headerStatusOnline]}>
+                {recipient.online ? '● Online' : 'Offline'}
+                {recipient.distance ? ` · ${recipient.distance} away` : ''}
               </Text>
             </View>
           </View>
@@ -442,7 +446,7 @@ export default function ChatRoomScreen() {
       {/* Shared Topic Banner */}
       <View style={styles.sharedTopicBanner}>
         <Text style={styles.sharedTopicText}>
-          You matched from a vibe about <Text style={styles.bannerHighlight}>{activeTopic}</Text>
+          <Text style={styles.bannerHighlight}>Icebreaker:</Text> You both love {String(activeTopic).toLowerCase()}. Ask what their favourite {String(activeTopic).toLowerCase()} spot is.
         </Text>
       </View>
 
@@ -499,7 +503,17 @@ export default function ChatRoomScreen() {
             disabled={!inputVal.trim()}
             style={[styles.sendBtn, !inputVal.trim() && styles.sendBtnDisabled]}
           >
-            <Send size={18} color={Colors.white} />
+            {!!inputVal.trim() && (
+              <LinearGradient
+                colors={Gradients.brand}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+            <View style={{ zIndex: 2 }}>
+              <Send size={18} color={Colors.white} fill={Colors.white} />
+            </View>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -577,7 +591,7 @@ export default function ChatRoomScreen() {
 
             <Button
               onPress={handleSendInvite}
-              title="SEND MEETUP INVITATION"
+              title="Send meetup invitation"
               style={styles.modalSubmitBtn}
             />
           </View>
@@ -593,7 +607,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   header: {
-    height: 60,
+    height: 68,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
@@ -620,31 +634,36 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   headerName: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: '800',
     color: Colors.text,
   },
   headerStatus: {
-    fontSize: 11,
+    fontSize: 12,
     color: Colors.textSecondary,
-    fontWeight: '500',
+    fontWeight: '600',
     marginTop: 1,
+  },
+  headerStatusOnline: {
+    color: Colors.success,
   },
   menuBtn: {
     padding: 8,
   },
   sharedTopicBanner: {
-    paddingVertical: 8,
-    paddingHorizontal: 20,
-    backgroundColor: Colors.veryLightPink,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    alignItems: 'center',
+    marginTop: 12,
+    marginHorizontal: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    backgroundColor: '#FFDCE8',
+    borderRadius: 18,
+    alignItems: 'flex-start',
   },
   sharedTopicText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '500',
+    color: Colors.darkPink,
+    lineHeight: 20,
   },
   bannerHighlight: {
     color: Colors.pink,
@@ -670,24 +689,22 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   bubble: {
-    maxWidth: '75%',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
+    maxWidth: '78%',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 22,
+    overflow: 'hidden',
   },
   myBubble: {
-    backgroundColor: Colors.pink,
-    borderBottomRightRadius: 4,
+    borderBottomRightRadius: 8,
   },
   theirBubble: {
     backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderBottomLeftRadius: 4,
+    borderBottomLeftRadius: 8,
   },
   bubbleText: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: '500',
   },
   myBubbleText: {
@@ -738,48 +755,48 @@ const styles = StyleSheet.create({
   inputArea: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: Colors.white,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: Colors.background,
   },
   plusBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.veryLightPink,
-    borderWidth: 1,
-    borderColor: Colors.lightPink,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: Colors.white,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginRight: 10,
   },
   textInputWrapper: {
     flex: 1,
-    backgroundColor: Colors.veryLightPink,
+    backgroundColor: Colors.white,
     borderWidth: 1.5,
-    borderColor: Colors.lightPink,
-    borderRadius: 20,
-    height: 40,
-    paddingHorizontal: 16,
+    borderColor: Colors.border,
+    borderRadius: 24,
+    height: 46,
+    paddingHorizontal: 18,
     justifyContent: 'center',
-    marginRight: 8,
+    marginRight: 10,
   },
   chatInput: {
     color: Colors.text,
     fontSize: 14,
     fontWeight: '500',
-    height: '100%',
+    paddingVertical: 0,
     paddingTop: Platform.OS === 'ios' ? 10 : 0,
+    textAlignVertical: 'center',
   },
   sendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: Colors.pink,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
   sendBtnDisabled: {
     backgroundColor: Colors.border,
@@ -787,15 +804,10 @@ const styles = StyleSheet.create({
   inviteCard: {
     backgroundColor: Colors.white,
     borderWidth: 1.5,
-    borderColor: Colors.pink,
-    borderRadius: 20,
-    padding: 16,
-    width: 250,
-    shadowColor: Colors.pink,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 3,
+    borderColor: Colors.border,
+    borderRadius: 24,
+    padding: 18,
+    width: 270,
   },
   inviteCardHeader: {
     flexDirection: 'row',
@@ -804,9 +816,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   inviteCardTitle: {
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: '800',
-    color: Colors.text,
+    color: Colors.darkPink,
   },
   inviteDetailRow: {
     flexDirection: 'row',
@@ -833,19 +845,20 @@ const styles = StyleSheet.create({
   },
   inviteActionBtn: {
     flex: 1,
-    height: 36,
-    borderRadius: 10,
+    height: 42,
+    borderRadius: 21,
+    overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
   },
   declineBtn: {
-    backgroundColor: Colors.veryLightPink,
-    borderWidth: 1,
-    borderColor: Colors.lightPink,
+    backgroundColor: Colors.white,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
   },
   declineText: {
-    color: Colors.textSecondary,
-    fontSize: 13,
+    color: Colors.darkPink,
+    fontSize: 14,
     fontWeight: '700',
   },
   acceptBtn: {
@@ -853,7 +866,7 @@ const styles = StyleSheet.create({
   },
   acceptText: {
     color: Colors.white,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
   },
   statusPendingLabel: {

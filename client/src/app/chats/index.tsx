@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, FlatList, Pressable, TextInput, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, SafeAreaView, FlatList, Pressable, ActivityIndicator } from 'react-native';
+import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/theme';
 import BottomNavBar from '../../components/ui/BottomNavBar';

@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { View, StyleSheet, ViewStyle } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 
 interface ChipProps {
   icon: React.ReactNode;
@@ -25,7 +26,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 24,
     gap: 8,
-    shadowColor: '#E11D48',
+    shadowColor: '#C2286A',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 10,
@@ -36,7 +37,7 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#18181B',
+    color: '#2A1020',
   },
 });
 

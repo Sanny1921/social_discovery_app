@@ -1,14 +1,6 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  Platform,
-} from 'react-native';
+import { View, StyleSheet, SafeAreaView, TouchableOpacity, ScrollView, ActivityIndicator, Platform } from 'react-native';
+import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { MapPin, Navigation, Target, ShieldCheck, Zap, Lock, Shield } from 'lucide-react-native';
@@ -237,7 +229,7 @@ export default function LocationOnboardingScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF8FA',
+    backgroundColor: '#FFF1F5',
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -266,7 +258,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.pink,
   },
   segmentInactive: {
-    backgroundColor: '#FCE3EA',
+    backgroundColor: '#F9CFDD',
   },
   skipButton: {
     paddingVertical: 4,
@@ -336,7 +328,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: 20,
     borderWidth: 1.5,
-    borderColor: '#F8DCE5',
+    borderColor: '#F7C6D8',
     padding: 18,
     marginVertical: 14,
     shadowColor: Colors.pink,
