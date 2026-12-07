@@ -1,4 +1,6 @@
 import { API_BASE_URL } from '../config/api';
+import { DEMO_MODE } from '../config/demo';
+import { DEMO_CONVERSATIONS, demoApiMessages, DEMO_USERS } from '../data/demoData';
 import { getAccessToken } from '../utils/storage';
 
 export interface ChatConversation {
@@ -18,6 +20,9 @@ export interface ChatConversation {
 }
 
 export const fetchConversations = async (): Promise<ChatConversation[]> => {
+  if (DEMO_MODE) {
+    return DEMO_CONVERSATIONS;
+  }
   try {
     const token = await getAccessToken();
     if (token) {
@@ -38,6 +43,11 @@ export const fetchConversations = async (): Promise<ChatConversation[]> => {
 };
 
 export const fetchConversationMessages = async (matchId: string, page = 1, limit = 50) => {
+  if (DEMO_MODE) {
+    const partnerId = matchId.replace('demo-match-', '');
+    const partner = DEMO_USERS[Math.max(0, parseInt(partnerId, 10) - 1) || 0] || DEMO_USERS[0];
+    return { messages: demoApiMessages(partner.id) };
+  }
   try {
     const token = await getAccessToken();
     if (token) {

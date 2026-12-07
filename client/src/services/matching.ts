@@ -1,6 +1,25 @@
 import { API_BASE_URL } from '../config/api';
+import { DEMO_MODE } from '../config/demo';
+import { DEMO_USERS } from '../data/demoData';
 import { getAccessToken } from '../utils/storage';
+import { getLocationName, formatLocationName, getLocationCoordinates, LocationValue } from '../utils/location';
 import { User } from '../data/mockData';
+
+/** Shape of a user as the API returns it: location is an object, not a string. */
+interface ApiUser extends Omit<Partial<User>, 'location'> {
+  location?: LocationValue;
+}
+
+/** Converts an API user into a UI-safe User: location becomes its display
+    name, coordinates are preserved in locationCoordinates. */
+const normalizeApiUser = (u: ApiUser): User => {
+  const coordinates = getLocationCoordinates(u?.location);
+  return {
+    ...u,
+    location: getLocationName(u?.location),
+    locationCoordinates: coordinates ?? u?.locationCoordinates ?? null,
+  } as User;
+};
 
 export interface MatchingCriteria {
   topic: string;
@@ -16,6 +35,9 @@ export interface SwipeResponse {
 }
 
 export const fetchDiscoveryFeed = async (limit = 20): Promise<User[]> => {
+  if (DEMO_MODE) {
+    return DEMO_USERS.slice(0, limit);
+  }
   try {
     const token = await getAccessToken();
     if (token) {
@@ -24,7 +46,7 @@ export const fetchDiscoveryFeed = async (limit = 20): Promise<User[]> => {
       });
       const data = await res.json();
       if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        return data.data;
+        return data.data.map((u: ApiUser) => normalizeApiUser(u));
       }
     }
   } catch (err) {
@@ -74,6 +96,10 @@ export const leaveMatchingPool = async (_userId: string): Promise<boolean> => {
 };
 
 export const findVibeMatch = async (_userId: string, topic: string): Promise<User | null> => {
+  if (DEMO_MODE) {
+    const partner = DEMO_USERS.find((u) => u.vibes.some((v) => v.toLowerCase() === (topic || '').toLowerCase())) || DEMO_USERS[0];
+    return { ...partner, vibes: [topic || 'General', ...partner.vibes] };
+  }
   try {
     const token = await getAccessToken();
     if (token) {
@@ -97,7 +123,7 @@ export const findVibeMatch = async (_userId: string, topic: string): Promise<Use
           age: data.match.age || 23,
           avatar: data.match.avatar || '',
           distance: '0.8 km away',
-          location: data.match.location || 'Bangalore, India',
+          location: formatLocationName(data.match.location),
           online: true,
           vibes: [topic],
           bio: `Matched on ${topic}!`,

@@ -1,10 +1,14 @@
 import { io, Socket } from 'socket.io-client';
+import { DEMO_MODE } from '../config/demo';
 import { getAccessToken, clearAuthStorage } from '../utils/storage';
 import { getSocketBaseUrl } from '../config/api';
 
 let socketInstance: Socket | null = null;
 
 export const connectSocket = async (): Promise<Socket | null> => {
+  if (DEMO_MODE) {
+    return null;
+  }
   try {
     const token = await getAccessToken();
     if (!token || token === 'mock-otp-token') {

@@ -1,7 +1,16 @@
 import { API_BASE_URL } from '../config/api';
+import { DEMO_MODE } from '../config/demo';
+import { DEMO_USERS } from '../data/demoData';
 import { getAccessToken } from '../utils/storage';
 
 export const joinTalkNow = async (topic: string, lat?: number, lng?: number) => {
+  if (DEMO_MODE) {
+    return {
+      success: true,
+      matched: true,
+      match: { matchId: 'demo-match-1', userId: DEMO_USERS[0].id, topic: topic || 'General' },
+    };
+  }
   try {
     const token = await getAccessToken();
     const res = await fetch(`${API_BASE_URL}/talk-now/join`, {

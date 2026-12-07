@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { getLocationName, getLocationCoordinates } from './location';
 
 const KEYS = {
   ACCESS_TOKEN: 'vibematch_access_token',
@@ -54,6 +55,19 @@ export const getRefreshToken = async (): Promise<string | null> => {
 };
 
 export const saveUserCache = async (user: any): Promise<void> => {
+  // The backend returns location as { name, latitude, longitude } but screens
+  // render `location` as text. Cache a display-safe name string and keep the
+  // coordinates in locationCoordinates for geolocation features.
+  if (user && typeof user === 'object' && 'location' in user) {
+    const coordinates = getLocationCoordinates(user.location) ?? user.locationCoordinates ?? null;
+    const normalized = {
+      ...user,
+      location: getLocationName(user.location),
+      locationCoordinates: coordinates,
+    };
+    await setSecureItem(KEYS.USER, JSON.stringify(normalized));
+    return;
+  }
   await setSecureItem(KEYS.USER, JSON.stringify(user));
 };
 

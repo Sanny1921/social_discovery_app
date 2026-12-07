@@ -30,7 +30,13 @@ export interface User {
   avatar: string;
   detailImage?: string;
   distance: string;
+  /** Display name only (e.g. "Patna, India"). The API sends location as
+      { name, latitude, longitude }; services normalize it to this string
+      before it reaches the UI. Never render a raw API location object. */
   location: string;
+  /** GPS coordinates kept for geolocation, nearby-user discovery and
+      distance calculation. null when the location has no coordinates. */
+  locationCoordinates?: { latitude: number; longitude: number } | null;
   online: boolean;
   vibes: string[];
   bio: string;

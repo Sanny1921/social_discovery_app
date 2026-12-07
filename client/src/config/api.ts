@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { DEMO_MODE } from './demo';
 import { Platform } from 'react-native';
 
 const isLocalhostUrl = (url: string): boolean => {
@@ -6,6 +7,7 @@ const isLocalhostUrl = (url: string): boolean => {
 };
 
 export const getApiBaseUrl = (): string => {
+  if (DEMO_MODE) return '';
   const envUrl = (process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
 
   // 1. Web browser

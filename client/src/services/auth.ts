@@ -1,4 +1,6 @@
 import { API_BASE_URL } from '../config/api';
+import { DEMO_MODE, DEMO_TOKEN } from '../config/demo';
+import { DEMO_AUTH_USER } from '../data/demoData';
 import { saveAuthTokens, saveUserCache, getAccessToken, getUserCache, clearAuthStorage } from '../utils/storage';
 
 export interface AuthUser {
@@ -55,6 +57,11 @@ export const sendOTP = async (phone: string, dialCode = '+91') => {
 };
 
 export const verifyOTP = async (phone: string, otp: string, sessionInfo?: string) => {
+  if (DEMO_MODE) {
+    await saveAuthTokens(DEMO_TOKEN, DEMO_TOKEN);
+    await saveUserCache(DEMO_AUTH_USER);
+    return { success: true, token: DEMO_TOKEN, user: DEMO_AUTH_USER };
+  }
   try {
     const existingToken = await getAccessToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -140,6 +147,12 @@ export const registerUser = async (
   const finalPhone = phone ? phone.trim() : undefined;
   const finalDob = dateOfBirth || '2000-01-01';
 
+  if (DEMO_MODE) {
+    await saveAuthTokens(DEMO_TOKEN, DEMO_TOKEN);
+    await saveUserCache(DEMO_AUTH_USER);
+    return { success: true, token: DEMO_TOKEN, user: DEMO_AUTH_USER };
+  }
+
   try {
     const res = await fetch(`${API_BASE_URL}/auth/signup`, {
       method: 'POST',
@@ -172,6 +185,12 @@ export const loginUser = async (
 ): Promise<LoginResult> => {
   const finalEmail = email ? email.trim().toLowerCase() : undefined;
   const finalPhone = phone ? phone.trim() : undefined;
+
+  if (DEMO_MODE) {
+    await saveAuthTokens(DEMO_TOKEN, DEMO_TOKEN);
+    await saveUserCache(DEMO_AUTH_USER);
+    return { success: true, token: DEMO_TOKEN, user: DEMO_AUTH_USER } as LoginResult;
+  }
 
   try {
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
@@ -271,6 +290,7 @@ export const getTwoFactorStatus = async (): Promise<{
   phone?: string | null;
   phoneMasked?: string | null;
 }> => {
+  if (DEMO_MODE) return { success: true, twoFactorEnabled: false };
   const token = await getAccessToken();
   if (!token) return { success: false, twoFactorEnabled: false };
 
@@ -318,6 +338,11 @@ export const logoutUser = async () => {
 };
 
 export const ensureAuthenticated = async (): Promise<{ token: string; user: AuthUser } | null> => {
+  if (DEMO_MODE) {
+    await saveAuthTokens(DEMO_TOKEN, DEMO_TOKEN);
+    await saveUserCache(DEMO_AUTH_USER);
+    return { token: DEMO_TOKEN, user: DEMO_AUTH_USER as unknown as AuthUser };
+  }
   const existingToken = await getAccessToken();
   const existingUser = await getUserCache();
 

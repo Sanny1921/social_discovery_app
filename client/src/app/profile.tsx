@@ -12,6 +12,7 @@ import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { fetchUserProfile, saveUserPhotos, updateBasicProfile } from '../services/users';
 import { logoutUser } from '../services/auth';
 import { getUserCache } from '../utils/storage';
+import { getLocationName } from '../utils/location';
 import { User } from '../data/mockData';
 
 const AVATAR_OPTIONS: string[] = [];
@@ -163,7 +164,9 @@ export default function ProfileScreen() {
             </Text>
             {isVerified && <VerifiedBadge size={20} />}
           </View>
-          {currentUser?.location ? <Text style={styles.usernameText}>{currentUser.location}</Text> : null}
+          {getLocationName(currentUser?.location) ? (
+            <Text style={styles.usernameText}>{getLocationName(currentUser?.location)}</Text>
+          ) : null}
 
           <TouchableOpacity onPress={handleOpenBioEdit} style={styles.editProfileBtn} activeOpacity={0.8}>
             <Text style={styles.editProfileText}>Edit profile</Text>

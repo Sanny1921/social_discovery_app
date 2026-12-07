@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Gradients } from '../constants/theme';
 import { getUserCache } from '../utils/storage';
+import { getLocationName, formatLocationName } from '../utils/location';
 import BottomNavBar from '../components/ui/BottomNavBar';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
 import {
@@ -37,7 +38,9 @@ export default function DiscoverScreen() {
 
   useEffect(() => {
     getUserCache().then((cached) => {
-      if (cached?.location) setMyLocation(cached.location);
+      // Cached profiles may hold location as { name, latitude, longitude }.
+      const cachedLocation = getLocationName(cached?.location);
+      if (cachedLocation) setMyLocation(cachedLocation);
     });
   }, []);
 
@@ -361,7 +364,7 @@ export default function DiscoverScreen() {
                 <View style={styles.locationBadgeRow}>
                   <MapPin size={15} color={Colors.pink} />
                   <Text style={styles.locationBadgeText}>
-                    {selectedUser.distance || 'Nearby'} • {selectedUser.location || 'Bangalore, India'}
+                    {selectedUser.distance || 'Nearby'} • {formatLocationName(selectedUser.location)}
                   </Text>
                 </View>
 

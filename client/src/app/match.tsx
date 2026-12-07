@@ -11,6 +11,7 @@ import { findVibeMatch, fetchDiscoveryFeed } from '../services/matching';
 import { User } from '../data/mockData';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { getUserCache } from '../utils/storage';
+import { getLocationName } from '../utils/location';
 
 import { connectSocket, getSocket } from '../services/socket';
 
@@ -140,7 +141,7 @@ export default function MatchScreen() {
                 bio: data.bio || `Matched on ${topic}!`,
                 avatar: data.avatar || '',
                 distance: data.distance || 'Nearby',
-                location: data.location || '',
+                location: getLocationName(data.location),
                 online: true,
                 vibes: [topic],
                 likes: 0,

@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Gradients } from '../constants/theme';
 import VibeMatchLogo, { VibeMatchWordmark } from '../components/ui/VibeMatchLogo';
 import { getAccessToken, getUserCache, isOnboardingCompleted, clearAuthStorage } from '../utils/storage';
+import { DEMO_MODE } from '../config/demo';
 import { fetchUserProfile } from '../services/users';
 
 export default function SplashScreen() {
@@ -51,6 +52,7 @@ export default function SplashScreen() {
 
     // Check existing session while splash animates
     const determineNextScreen = async () => {
+      if (DEMO_MODE) return '/talk-now';
       try {
         const completed = await isOnboardingCompleted();
         const token = await getAccessToken();
