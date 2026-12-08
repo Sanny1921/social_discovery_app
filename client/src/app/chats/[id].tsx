@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, SafeAreaView, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, Modal, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, Modal, ScrollView, Alert } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -23,6 +24,7 @@ import { getUserCache } from '../../utils/storage';
 
 export default function ChatRoomScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { id, topic, matchId } = useLocalSearchParams();
   const activeTopic = (topic as string) || 'Gaming';
   const activeMatchId = (matchId as string) || '';
@@ -415,7 +417,7 @@ export default function ChatRoomScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
@@ -479,7 +481,7 @@ export default function ChatRoomScreen() {
         )}
 
         {/* Input area */}
-        <View style={styles.inputArea}>
+        <View style={[styles.inputArea, { paddingBottom: Math.max(12, insets.bottom) }]}>
           <TouchableOpacity
             onPress={() => setMeetModalVisible(true)}
             style={styles.plusBtn}

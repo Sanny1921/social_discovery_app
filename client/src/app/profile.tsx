@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, SafeAreaView, ScrollView, Switch, TouchableOpacity, Image, Modal, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Switch, TouchableOpacity, Image, Modal, Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, TextInput } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -128,7 +129,7 @@ export default function ProfileScreen() {
   const isVerified = Boolean(currentUser?.profileVerified || currentUser?.verificationStatus === 'verified');
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Gradient header */}
         <LinearGradient

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, SafeAreaView, ActivityIndicator, Animated, Easing } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Animated, Easing } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { Check } from 'lucide-react-native';

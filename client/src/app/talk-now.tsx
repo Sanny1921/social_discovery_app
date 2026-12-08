@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, SafeAreaView, Pressable, ScrollView, Animated, TouchableOpacity, Platform } from 'react-native';
+import { View, StyleSheet, Pressable, ScrollView, Animated, TouchableOpacity, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../components/ui/AppText';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors } from '../constants/theme';
@@ -161,7 +162,7 @@ export default function TalkNowScreen() {
 
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Premium Header */}
       <View style={styles.header}>
         <View style={styles.logoRow}>
@@ -176,7 +177,7 @@ export default function TalkNowScreen() {
           style={styles.notificationBtn}
           activeOpacity={0.7}
         >
-          <Heart size={30} color={Colors.text} />
+          <Heart size={20} color={Colors.text} />
           <View style={styles.notificationDot} />
         </TouchableOpacity>
       </View>
@@ -318,13 +319,16 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
+    backgroundColor: Colors.veryLightPink,
+    borderWidth: 1,
+    borderColor: Colors.border,
     justifyContent: 'center',
     alignItems: 'center',
   },
   notificationDot: {
     position: 'absolute',
-    top: 8,
-    right: 8,
+    top: -2,
+    right: -2,
     width: 8,
     height: 8,
     borderRadius: 4,
@@ -335,7 +339,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 24,
-    paddingBottom: 100, // Safe padding for BottomNavBar
+    paddingBottom: 140, // Safe padding for BottomNavBar
     alignItems: 'center',
   },
   pulseArea: {

@@ -27,9 +27,17 @@ function withFont(style: any): TextStyle {
   const bold = w === 'bold' || parseInt(w, 10) >= 600;
   const italic = flat.fontStyle === 'italic';
   const family = bold ? (italic ? 'Carlito-BoldItalic' : 'Carlito-Bold') : italic ? 'Carlito-Italic' : 'Carlito-Regular';
-  const next: TextStyle = { ...flat, fontFamily: family, fontWeight: 'normal', fontStyle: 'normal' };
-  if (typeof flat.fontSize === 'number') next.fontSize = Math.round(flat.fontSize * FONT_SCALE * 10) / 10;
-  if (typeof flat.lineHeight === 'number') next.lineHeight = Math.round(flat.lineHeight * FONT_SCALE * 10) / 10;
+  const next: TextStyle = { ...flat, fontFamily: family };
+  // Drop weight/style instead of setting 'normal': on Android an explicit
+  // fontWeight next to a custom fontFamily can trigger synthetic (faux) bold,
+  // which renders as smudged, double-outlined text.
+  delete next.fontWeight;
+  delete next.fontStyle;
+  // Android pads text vertically, which clips button labels; keep sizes whole
+  // so glyphs do not blur from fractional rendering.
+  if (Platform.OS === 'android') next.includeFontPadding = false;
+  if (typeof flat.fontSize === 'number') next.fontSize = Math.round(flat.fontSize * FONT_SCALE);
+  if (typeof flat.lineHeight === 'number') next.lineHeight = Math.round(flat.lineHeight * FONT_SCALE);
   return next;
 }
 

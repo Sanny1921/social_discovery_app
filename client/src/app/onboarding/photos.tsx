@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, SafeAreaView, Pressable, Image, Alert, ScrollView, Dimensions } from 'react-native';
+import { View, StyleSheet, Pressable, Image, Alert, ScrollView, Dimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';

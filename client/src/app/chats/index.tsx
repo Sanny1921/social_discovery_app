@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, SafeAreaView, FlatList, Pressable, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, FlatList, Pressable, ActivityIndicator } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/theme';
@@ -79,7 +80,7 @@ export default function ChatsIndexScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Your Chats</Text>
@@ -167,6 +168,7 @@ const styles = StyleSheet.create({
     height: 44,
     marginHorizontal: 20,
     marginTop: 16,
+    marginBottom: 12,
     paddingHorizontal: 12,
   },
   searchIcon: {
