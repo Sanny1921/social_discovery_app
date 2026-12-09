@@ -93,19 +93,50 @@ router.put('/intent', authMiddleware, (req: AuthenticatedRequest, res: Response)
 
 router.post('/verify', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
-  const updated = db.updateUser(req.user.id, { isVerified: true });
-  return res.json({ success: true, verified: true, user: updated });
+
+  const fresh = db.findUserById(req.user.id);
+  if (!fresh) return res.status(404).json({ success: false, message: 'User not found' });
+
+  if (fresh.isVerified) {
+    return res.json({
+      success: true,
+      status: 'VERIFIED',
+      verified: true,
+      message: 'Profile already verified.',
+    });
+  }
+
+  // Never flip isVerified from a client-callable route: record a pending
+  // verification request instead. The badge is granted only after review.
+  const request = db.requestVerification(req.user.id);
+  return res.json({
+    success: true,
+    status: 'PENDING',
+    verified: false,
+    sessionId: request.id,
+    message: 'Verification request submitted. Your profile will be verified after review.',
+  });
 });
 
 router.get('/verification-status', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
   const fresh = db.findUserById(req.user.id);
   const isVerified = Boolean(fresh?.isVerified);
+  if (isVerified) {
+    return res.json({
+      success: true,
+      status: 'VERIFIED',
+      verified: true,
+      message: 'Profile verified successfully.',
+    });
+  }
+  const pending = db.getPendingVerificationRequest(req.user.id);
   return res.json({
     success: true,
-    status: isVerified ? 'VERIFIED' : 'PENDING',
-    verified: isVerified,
-    message: isVerified ? 'Profile verified successfully.' : 'Verification in progress.',
+    status: pending ? 'PENDING' : 'NOT_STARTED',
+    verified: false,
+    sessionId: pending?.id,
+    message: pending ? 'Verification in progress.' : 'Verification not started.',
   });
 });
 
