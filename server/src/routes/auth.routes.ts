@@ -38,13 +38,39 @@ function maskPhone(phone: string): string {
   return `${prefix}******${last4}`;
 }
 
+// Normalize a user-typed phone number to E.164 and validate it.
+// Returns the normalized number, or null when the input cannot be a real phone number.
+function normalizePhoneNumber(raw: string): string | null {
+  const trimmed = raw.trim();
+  const hasPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/[^\d]/g, '');
+  if (!digits) return null;
+
+  // Bare 10-digit Indian mobile (Fast2SMS is the India SMS provider) -> assume +91.
+  if (!hasPlus && digits.length === 10 && /^[6-9]/.test(digits)) {
+    return `+91${digits}`;
+  }
+
+  const e164 = hasPlus ? `+${digits}` : digits.length >= 11 && digits.length <= 15 ? `+${digits}` : null;
+  if (!e164) return null;
+
+  // E.164: '+' followed by a non-zero country code digit, 8-15 digits in total.
+  return /^\+[1-9]\d{7,14}$/.test(e164) ? e164 : null;
+}
+
 router.post('/otp/send', async (req, res: Response) => {
   const { phone } = req.body;
   if (!phone || typeof phone !== 'string') {
     return res.status(400).json({ success: false, message: 'Valid phone number required' });
   }
 
-  const cleanPhone = phone.trim();
+  const cleanPhone = normalizePhoneNumber(phone);
+  if (!cleanPhone) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid phone number. Use international format, e.g. +919876543210',
+    });
+  }
   const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
   const result = db.createOtp(cleanPhone, otpCode);
 
@@ -68,7 +94,13 @@ router.post('/otp/verify', async (req, res: Response) => {
     return res.status(400).json({ success: false, message: 'Phone and OTP required' });
   }
 
-  const cleanPhone = phone.trim();
+  const cleanPhone = normalizePhoneNumber(phone);
+  if (!cleanPhone) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid phone number. Use international format, e.g. +919876543210',
+    });
+  }
   const cleanOtp = otp.trim();
 
   let valid = false;
