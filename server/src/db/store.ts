@@ -831,6 +831,26 @@ class DatabaseStore {
 
     return Array.from(groups.values());
   }
+
+  public requestVerification(userId: string): { id: string; status: string; createdAt: string } {
+    const pending = this.getPendingVerificationRequest(userId);
+    if (pending) return pending;
+
+    const id = `vr_${uuidv4()}`;
+    const createdAt = new Date().toISOString();
+    sqlite
+      .prepare("INSERT INTO verification_requests (id, user_id, status, created_at) VALUES (?, ?, 'PENDING', ?)")
+      .run(id, userId, createdAt);
+    return { id, status: 'PENDING', createdAt };
+  }
+
+  public getPendingVerificationRequest(userId: string): { id: string; status: string; createdAt: string } | null {
+    const row = sqlite
+      .prepare("SELECT * FROM verification_requests WHERE user_id = ? AND status = 'PENDING' ORDER BY created_at DESC LIMIT 1")
+      .get(userId) as any;
+    if (!row) return null;
+    return { id: row.id, status: row.status, createdAt: row.created_at };
+  }
 }
 
 export const db = new DatabaseStore();
