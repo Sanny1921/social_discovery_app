@@ -58,7 +58,12 @@ export default function SettingsScreen() {
     finally { setPreferenceBusy(false); }
   };
 
-  useEffect(() => { void loadPreferences(); }, []);
+  useEffect(() => {
+    let active = true;
+    void getDiscoveryPreferences().then(value => { if (active) setDiscovery(value); })
+      .catch(error => { if (active) setPreferenceError(error instanceof Error ? error.message : 'Could not load settings.'); });
+    return () => { active = false; };
+  }, []);
 
   const clearLocation = async () => {
     if (preferenceBusy) return;

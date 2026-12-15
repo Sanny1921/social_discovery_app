@@ -30,7 +30,12 @@ export default function IntentScreen() {
     try { setIntentOptions(await fetchIntentOptions()); }
     catch { setOptionsError('Could not load connection intents. Tap to retry.'); }
   };
-  useEffect(() => { void loadOptions(); }, []);
+  useEffect(() => {
+    let active = true;
+    void fetchIntentOptions().then(options => { if (active) setIntentOptions(options); })
+      .catch(() => { if (active) setOptionsError('Could not load connection intents. Tap to retry.'); });
+    return () => { active = false; };
+  }, []);
 
   const handleToggle = (label: string) => {
     setSelected((prev) => (prev.includes(label) ? prev.filter((i) => i !== label) : [...prev, label]));

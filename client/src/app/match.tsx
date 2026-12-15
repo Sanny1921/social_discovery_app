@@ -5,12 +5,10 @@ import { Text } from '../components/ui/AppText';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Gradients } from '../constants/theme';
-import Button from '../components/ui/Button';
 import Avatar from '../components/ui/Avatar';
 import { Sparkles, ArrowLeft, Heart } from 'lucide-react-native';
 import { findVibeMatch, fetchDiscoveryFeed } from '../services/matching';
 import { User } from '../data/mockData';
-import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { getUserCache } from '../utils/storage';
 import { getLocationName } from '../utils/location';
 

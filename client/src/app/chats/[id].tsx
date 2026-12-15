@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, Modal, ScrollView, Alert } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, TextInput } from '../../components/ui/AppText';
@@ -28,14 +28,23 @@ import VerifiedBadge from '../../components/ui/VerifiedBadge';
 import { getUserCache } from '../../utils/storage';
 import { safeBack, useSafeHardwareBack } from '../../utils/navigation';
 
+const timeLabel = (date: string) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
 export default function ChatRoomScreen() {
-  const router = useRouter();
-  useSafeHardwareBack(router, '/chats');
-  const insets = useSafeAreaInsets();
   const { id, topic, matchId } = useLocalSearchParams();
   const activeTopic = typeof topic === 'string' ? topic : 'Gaming';
   const routeId = typeof id === 'string' ? id : '';
   const initialMatchId = typeof matchId === 'string' ? matchId : '';
+  return <ChatConversation key={JSON.stringify([routeId, initialMatchId])}
+    routeId={routeId} initialMatchId={initialMatchId} activeTopic={activeTopic} />;
+}
+
+function ChatConversation({ routeId, initialMatchId, activeTopic }: {
+  routeId: string; initialMatchId: string; activeTopic: string;
+}) {
+  const router = useRouter();
+  useSafeHardwareBack(router, '/chats');
+  const insets = useSafeAreaInsets();
   const activeMatch = useRef(initialMatchId);
   const me = useRef('');
   const peer = useRef('');
@@ -58,8 +67,7 @@ export default function ChatRoomScreen() {
   const [meetNote, setMeetNote] = useState('');
   const icebreakerText = `Hey! What do you enjoy most about ${activeTopic.toLowerCase()}?`;
 
-  const timeLabel = (date: string) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const mergeMessage = (incoming: Message) => {
+  const mergeMessage = useCallback((incoming: Message) => {
     if (!mounted.current) return;
     setMessages((items) => {
       const related = (item: Message) => item.id === incoming.id ||
@@ -72,8 +80,8 @@ export default function ChatRoomScreen() {
       return [...items.filter((item) => !related(item)), incoming]
         .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     });
-  };
-  const showMessage = (message: ChatMessage) => {
+  }, []);
+  const showMessage = useCallback((message: ChatMessage) => {
     const sentByMe = message.senderId === me.current;
     mergeMessage({
       id: message.id,
@@ -84,20 +92,20 @@ export default function ChatRoomScreen() {
       clientMessageId: message.clientMessageId,
       delivery: sentByMe ? (message.deliveredAt ? 'delivered' : 'sent') : undefined,
     });
-  };
-  const showMeetup = (invite: MeetupInvite) => mergeMessage({
+  }, [mergeMessage]);
+  const showMeetup = useCallback((invite: MeetupInvite) => mergeMessage({
     id: invite.id, sender: invite.proposedBy === me.current ? 'me' : 'them', text: '',
     time: timeLabel(invite.createdAt), createdAt: invite.createdAt, isInvite: true,
     inviteDetails: {
       place: invite.place, date: invite.date, time: invite.time, note: invite.note ?? '',
       status: invite.status.toLowerCase() as NonNullable<Message['inviteDetails']>['status'],
     },
-  });
-  const markReceived = (message: ChatMessage) => {
+  }), [mergeMessage]);
+  const markReceived = useCallback((message: ChatMessage) => {
     if (message.matchId && message.senderId !== me.current && !message.deliveredAt && socketRef.current?.connected) {
       socketRef.current.emit('chat:received', { matchId: message.matchId, messageId: message.id });
     }
-  };
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -106,9 +114,6 @@ export default function ChatRoomScreen() {
     let serviceSocket: Socket | null = null;
     activeMatch.current = initialMatchId;
     peer.current = '';
-    setMessages([]);
-    setRecipient(null);
-    setChatError('');
     const refresh = async () => {
       const target = activeMatch.current;
       if (!target) return;
@@ -174,7 +179,7 @@ export default function ChatRoomScreen() {
       serviceSocket?.off('chat:meetup', onMeetup);
       if (socketRef.current === serviceSocket) socketRef.current = null;
     };
-  }, [initialMatchId, routeId]);
+  }, [initialMatchId, routeId, markReceived, showMeetup, showMessage]);
 
   useEffect(() => {
     const timer = setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 150);
@@ -440,6 +445,8 @@ export default function ChatRoomScreen() {
 
           <TouchableOpacity
             onPress={() => handleSendMessage(inputVal)}
+            accessibilityRole="button"
+            accessibilityLabel="Send message"
             disabled={!inputVal.trim() || !recipient}
             style={[styles.sendBtn, !inputVal.trim() && styles.sendBtnDisabled]}
           >

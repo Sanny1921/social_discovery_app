@@ -35,7 +35,8 @@ development, set the HTTPS URL explicitly instead.
 - The release validator rejects missing URLs, non-HTTPS URLs, localhost,
   IP literals, private suffixes, credentials in URLs, and demo mode.
   It checks the shape of the configuration, not DNS, TLS, or whether
-  the backend is reachable from a phone.
+  the backend is reachable from a phone. The Metro transform cache is scoped
+  to public build variables to prevent cross-environment bundle reuse.
 
 ### Web export (run from `client/`)
 

@@ -30,7 +30,7 @@ export default function ProfileScreen() {
   const [photoError, setPhotoError] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoProgress, setPhotoProgress] = useState(0);
-  const lastPhoto = React.useRef<ProfilePhotoInput | null>(null);
+  const [lastPhoto, setLastPhoto] = useState<ProfilePhotoInput | null>(null);
   const photoWriteInFlight = React.useRef(false);
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [bioModalVisible, setBioModalVisible] = useState(false);
@@ -66,7 +66,7 @@ export default function ProfileScreen() {
   const handleSelectPhoto = async (photo: ProfilePhotoInput) => {
     if (photoWriteInFlight.current) return;
     photoWriteInFlight.current = true;
-    lastPhoto.current = photo;
+    setLastPhoto(photo);
     setUploadingPhoto(true);
     setPhotoProgress(0);
     setPhotoError('');
@@ -75,7 +75,7 @@ export default function ProfileScreen() {
       const saved = await saveUserPhotos(updated, setPhotoProgress);
       setProfileAvatar(saved[0] || '');
       setChosenPhotos(saved);
-      lastPhoto.current = null;
+      setLastPhoto(null);
       setPhotoModalVisible(false);
     } catch (err) {
       setPhotoError(err instanceof Error ? err.message : 'Could not save the photo. Try again.');
@@ -262,8 +262,8 @@ export default function ProfileScreen() {
 
             {photoError ? <Text accessibilityRole="alert" style={{ color: Colors.darkPink }}>{photoError}</Text> : null}
             {uploadingPhoto ? <Text accessibilityLiveRegion="polite">{photoProgress < 1 ? `Uploading photo… ${Math.round(photoProgress * 100)}%` : 'Saving photo…'}</Text> : null}
-            {photoError && lastPhoto.current && !uploadingPhoto ? (
-              <TouchableOpacity onPress={() => { if (lastPhoto.current) void handleSelectPhoto(lastPhoto.current); }}>
+            {photoError && lastPhoto && !uploadingPhoto ? (
+              <TouchableOpacity onPress={() => { if (lastPhoto) void handleSelectPhoto(lastPhoto); }}>
                 <Text style={{ color: Colors.darkPink, fontWeight: '700' }}>Retry upload</Text>
               </TouchableOpacity>
             ) : null}
