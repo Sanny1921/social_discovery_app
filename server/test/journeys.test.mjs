@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABQAAAAZCAIAAAC+dZmEAAAAIElEQVR4nGP8f+A0A7mAiWydo5pHNY9qHtU8qnkgNAMAtvUCvPFhhsAAAAAASUVORK5CYII=', 'base64');
 async function freePort() {
@@ -22,7 +23,7 @@ test('three-user local release contract',async(t)=>{
     VIBEMATCH_DB_PATH:path.join(temp,'qa.db'),VIBEMATCH_QA_MAIL_PATH:mail,
     EMAIL_USER:'qa@vibematch.example',EMAIL_PASS:'test-only-transport-not-a-credential',
     SUPABASE_URL:'',SUPABASE_SERVICE_ROLE_KEY:'',SUPABASE_ANON_KEY:''};
-  const server=spawn(process.execPath,['--import',new URL('./fixtures/mail-capture.mjs',import.meta.url).pathname,'dist/index.js'],{cwd:process.cwd(),env,stdio:['ignore','pipe','pipe']});
+  const server=spawn(process.execPath,['--import',fileURLToPath(new URL('./fixtures/mail-capture.mjs',import.meta.url)),'dist/index.js'],{cwd:fileURLToPath(new URL('../',import.meta.url)),env,stdio:['ignore','pipe','pipe']});
   let logs='';
   for(const stream of [server.stdout,server.stderr])stream.on('data',data=>{logs=(logs+data).slice(-12000)});
   t.after(async()=>{if(server.exitCode===null){server.kill(); await once(server,'exit');}await rm(temp,{recursive:true,force:true});});

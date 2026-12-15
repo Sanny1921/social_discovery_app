@@ -4,8 +4,14 @@
   "private": true,
   "scripts": {
     "start:server": "cd server && npm start",
-    "start:client": "cd client && npm run dev",
-    "start:web": "cd client && npm run web",
-    "build:server": "cd server && npm run build"
+    "start:client": "npm --prefix client start",
+    "start:web": "npm --prefix client run web",
+    "build:server": "cd server && npm run build",
+    "dev:server": "npm --prefix server run dev",
+    "build:web": "npm --prefix client run build:web",
+    "test": "npm --prefix client run test:config && npm --prefix server test"
+  },
+  "engines": {
+    "node": ">=22.13.0 <23 || >=24 <25"
   }
 }

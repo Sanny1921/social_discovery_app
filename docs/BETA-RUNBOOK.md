@@ -45,3 +45,27 @@ on at least one real Android device and repeat with dedicated QA users.
 - The web app uses bearer tokens and has no cross-site cookie auth. Before broad
   rollout, consider a short-lived access/session design, external rate limits
   for OTP, and security headers/CSP at the reverse proxy.
+
+## Existing hosting dashboards
+
+Verify the repository, service role, branch and database volume in the dashboard
+before saving settings. A build can succeed while targeting the wrong service.
+Never create a replacement production database just to make a deployment pass.
+
+| Service | Root directory | Build command | Start or publish |
+| --- | --- | --- | --- |
+| Render Node API | `server` | `npm ci --include=dev && npm run build` | `npm start`, health path `/api/health` |
+| Expo static web | `client` | `npm ci --include=dev && npm run validate:release && npm run build:web` | publish `dist` with an SPA fallback |
+
+Use a supported Node 22 runtime (22.13 or later), or Node 24. If Render's
+dashboard has `NODE_VERSION` set, it takes precedence over the package's
+Node version range. On the web host set `EXPO_PUBLIC_API_URL` **before**
+building. In GitHub Actions set the same variable for the **preview**
+environment, pointing only to the approved staging API. Set the exact web
+origin on the backend with `CLIENT_ORIGIN`. Do not copy private backend
+variables to the web host or the Android build.
+
+After changing backend environment variables, restart the backend process.
+A health response only proves that the HTTP process is answering. Verify the
+deployed commit and use a dedicated staging account to verify OTP delivery,
+sign-in and chat before considering the environment ready.

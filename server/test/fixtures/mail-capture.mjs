@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 if (process.env.NODE_ENV !== 'test' || !process.env.VIBEMATCH_QA_MAIL_PATH) throw new Error('Test mail capture requires an isolated test process.');
-const require = createRequire(path.resolve(process.cwd(), 'package.json'));
+const require = createRequire(import.meta.url);
 const packagePath = require.resolve('nodemailer/package.json');
 const meta = require(packagePath);
 const mailer = (await import(pathToFileURL(path.resolve(path.dirname(packagePath), meta.exports?.['.']?.import ?? meta.main)).href)).default;
