@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import '../config/env.js';
 import path from 'path';
 import fs from 'fs';
 import { migrateVerificationStatus } from './verificationMigration.js';
@@ -6,8 +7,12 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.resolve(__dirname, '../../data');
-const DB_FILE = path.join(DATA_DIR, 'vibematch.db');
+const configuredDbFile = process.env.VIBEMATCH_DB_PATH?.trim();
+if (configuredDbFile && !path.isAbsolute(configuredDbFile)) {
+  throw new Error('VIBEMATCH_DB_PATH must be an absolute file path');
+}
+const DB_FILE = configuredDbFile || path.resolve(__dirname, '../../data/vibematch.db');
+const DATA_DIR = path.dirname(DB_FILE);
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });

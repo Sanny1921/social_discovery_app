@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -21,13 +22,13 @@ for (const p of candidatePaths) {
 }
 
 function resolveJwtSecret(): string {
-  const secret = process.env.JWT_SECRET || '';
-  if (secret && secret !== 'replace_with_secure_jwt_secret') return secret;
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('JWT_SECRET must be set to a long random value in production');
-  }
-  // Local development only: random per process, so tokens never survive a restart.
-  return 'dev-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const secret = process.env.JWT_SECRET?.trim() || '';
+  const production = process.env.NODE_ENV === 'production';
+  if (secret && secret !== 'replace_with_secure_jwt_secret'
+      && (!production || Buffer.byteLength(secret) >= 32)) return secret;
+  if (production) throw new Error('Set JWT_SECRET to at least 32 bytes of random data in production');
+  // With no configured key, local sessions intentionally expire on restart.
+  return randomBytes(32).toString('base64url');
 }
 
 export const ENV = {

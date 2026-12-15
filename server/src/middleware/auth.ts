@@ -9,7 +9,7 @@ export interface AuthenticatedRequest extends Request {
 
 export function resolveUserFromToken(token: string): User | null {
   try {
-    const payload = jwt.verify(token, ENV.JWT_SECRET) as { userId?: string; is2FA?: boolean };
+    const payload = jwt.verify(token, ENV.JWT_SECRET, { algorithms: ['HS256'] }) as { userId?: string; is2FA?: boolean };
     if (!payload.userId || payload.is2FA) return null;
     const user = db.findUserById(payload.userId);
     return user && user.accountStatus === 'active' ? user : null;
@@ -53,7 +53,7 @@ export function generate2FATempToken(userId: string): string {
 
 export function verify2FATempToken(token: string): { userId: string } | null {
   try {
-    const payload = jwt.verify(token, ENV.JWT_SECRET) as { userId: string; is2FA?: boolean };
+    const payload = jwt.verify(token, ENV.JWT_SECRET, { algorithms: ['HS256'] }) as { userId: string; is2FA?: boolean };
     if (!payload || !payload.is2FA || !payload.userId) return null;
     return { userId: payload.userId };
   } catch {

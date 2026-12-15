@@ -42,11 +42,12 @@ app.use('/api', (_req: Request, res: Response) => {
 });
 
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-  console.error('[ServerError]', err);
-  res.status(err.status || 500).json({
-    success: false,
-    message: err.message || 'Internal Server Error',
-  });
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : 500;
+  if (status >= 500) console.error('[ServerError]', { name: err?.name, code: err?.code, status });
+  const message = status === 413 ? 'Request is too large'
+    : status === 400 ? 'Invalid request'
+    : status < 500 ? 'Request could not be processed' : 'Internal Server Error';
+  res.status(status).json({ success: false, message });
 });
 
 import { isSupabaseConfigured, supabase } from './db/supabase.js';
