@@ -217,3 +217,10 @@ if (!(sqlite.prepare('PRAGMA table_info(users)').all() as { name: string }[])
     throw error;
   }
 }
+
+// Optional fields keep existing chats readable when the database is upgraded.
+const messageColumns = new Set(sqlite.prepare('PRAGMA table_info(messages)').all().map((row) => row.name));
+if (!messageColumns.has('client_message_id')) sqlite.exec('ALTER TABLE messages ADD COLUMN client_message_id TEXT');
+if (!messageColumns.has('delivered_at')) sqlite.exec('ALTER TABLE messages ADD COLUMN delivered_at TEXT');
+sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS messages_client_key
+  ON messages(match_id, sender_id, client_message_id) WHERE client_message_id IS NOT NULL`);

@@ -75,6 +75,8 @@ export interface Message {
   senderId: string;
   content: string;
   createdAt: string;
+  clientMessageId?: string;
+  deliveredAt?: string;
 }
 
 export interface MeetProposal {
@@ -86,7 +88,7 @@ export interface MeetProposal {
   date: string;
   time: string;
   note?: string;
-  status: 'PENDING' | 'ACCEPTED' | 'DECLINED';
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED';
   createdAt: string;
 }
 
@@ -706,15 +708,22 @@ class DatabaseStore {
 
   public endMatch(matchId: string): boolean {
     const info = sqlite.prepare("UPDATE matches SET status = 'ended' WHERE id = ?").run(matchId);
+    sqlite.prepare("UPDATE meet_proposals SET status = 'CANCELLED' WHERE match_id = ? AND status = 'PENDING'").run(matchId);
     return info.changes > 0;
   }
 
-  public createMessage(matchId: string, senderId: string, content: string): Message {
+  public createMessage(matchId: string, senderId: string, content: string, clientMessageId?: string): Message {
+    if (clientMessageId) {
+      const existing = sqlite.prepare(`SELECT * FROM messages
+        WHERE match_id = ? AND sender_id = ? AND client_message_id = ?`)
+        .get(matchId, senderId, clientMessageId);
+      if (existing) return this.mapMessage(existing);
+    }
     const id = uuidv4();
     const now = new Date().toISOString();
     sqlite
-      .prepare('INSERT INTO messages (id, match_id, sender_id, content, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(id, matchId, senderId, content, now);
+      .prepare('INSERT INTO messages (id, match_id, sender_id, content, created_at, client_message_id) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(id, matchId, senderId, content, now, clientMessageId ?? null);
 
     if (isSupabaseConfigured() && supabase) {
       supabase.from('conversations').select('id').eq('match_id', matchId).limit(1).then(({ data }) => {
@@ -731,36 +740,39 @@ class DatabaseStore {
       });
     }
 
-    return { id, matchId, senderId, content, createdAt: now };
+    return { id, matchId, senderId, content, createdAt: now, clientMessageId };
   }
 
   public getMessagesForMatch(matchId: string, limit = 50): Message[] {
-    const rows = sqlite
-      .prepare('SELECT * FROM messages WHERE match_id = ? ORDER BY created_at ASC LIMIT ?')
-      .all(matchId, limit) as any[];
+    return sqlite.prepare(`SELECT * FROM messages WHERE match_id = ?
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+      .all(matchId, limit).reverse().map((row) => this.mapMessage(row));
+  }
 
-    return rows.map((r) => ({
-      id: r.id,
-      matchId: r.match_id,
-      senderId: r.sender_id,
-      content: r.content,
-      createdAt: r.created_at,
-    }));
+  private mapMessage(row: any): Message {
+    return {
+      id: row.id,
+      matchId: row.match_id,
+      senderId: row.sender_id,
+      content: row.content,
+      createdAt: row.created_at,
+      clientMessageId: row.client_message_id ?? undefined,
+      deliveredAt: row.delivered_at ?? undefined,
+    };
   }
 
   public getLastMessageForMatch(matchId: string): Message | undefined {
-    const r = sqlite
-      .prepare('SELECT * FROM messages WHERE match_id = ? ORDER BY created_at DESC LIMIT 1')
-      .get(matchId) as any;
+    const row = sqlite.prepare('SELECT * FROM messages WHERE match_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(matchId);
+    return row ? this.mapMessage(row) : undefined;
+  }
 
-    if (!r) return undefined;
-    return {
-      id: r.id,
-      matchId: r.match_id,
-      senderId: r.sender_id,
-      content: r.content,
-      createdAt: r.created_at,
-    };
+  public markMessageDelivered(matchId: string, messageId: string, senderId: string): Message | null {
+    sqlite.prepare(`UPDATE messages SET delivered_at = ?
+      WHERE id = ? AND match_id = ? AND sender_id = ? AND delivered_at IS NULL`)
+      .run(new Date().toISOString(), messageId, matchId, senderId);
+    const row = sqlite.prepare('SELECT * FROM messages WHERE id = ? AND match_id = ? AND sender_id = ?')
+      .get(messageId, matchId, senderId);
+    return row ? this.mapMessage(row) : null;
   }
 
   public createMeetProposal(proposal: MeetProposal): MeetProposal {
@@ -786,19 +798,28 @@ class DatabaseStore {
   }
 
   public getMeetProposalsForMatch(matchId: string): MeetProposal[] {
-    const rows = sqlite.prepare('SELECT * FROM meet_proposals WHERE match_id = ? ORDER BY created_at DESC').all(matchId) as any[];
-    return rows.map((r) => ({
-      id: r.id,
-      matchId: r.match_id,
-      proposedBy: r.proposed_by,
-      recipientId: r.recipient_id,
-      place: r.place,
-      date: r.date,
-      time: r.time,
-      note: r.note,
-      status: r.status,
-      createdAt: r.created_at,
-    }));
+    return sqlite.prepare('SELECT * FROM meet_proposals WHERE match_id = ? ORDER BY created_at DESC')
+      .all(matchId).map((row) => this.mapMeetProposal(row));
+  }
+
+  private mapMeetProposal(row: any): MeetProposal {
+    return {
+      id: row.id, matchId: row.match_id, proposedBy: row.proposed_by, recipientId: row.recipient_id,
+      place: row.place, date: row.date, time: row.time, note: row.note, status: row.status,
+      createdAt: row.created_at,
+    };
+  }
+
+  public updateMeetProposal(matchId: string, proposalId: string, actorId: string, status: Exclude<MeetProposal['status'], 'PENDING'>): MeetProposal | null {
+    const ownerColumn = status === 'CANCELLED' ? 'proposed_by' : 'recipient_id';
+    const proposal = sqlite.prepare(`SELECT * FROM meet_proposals
+      WHERE id = ? AND match_id = ? AND \${ownerColumn} = ?`).get(proposalId, matchId, actorId);
+    if (!proposal) return null;
+    if (proposal.status === status) return this.mapMeetProposal(proposal);
+    const updated = sqlite.prepare(`UPDATE meet_proposals SET status = ?
+      WHERE id = ? AND match_id = ? AND \${ownerColumn} = ? AND status = 'PENDING' RETURNING *`)
+      .get(status, proposalId, matchId, actorId);
+    return updated ? this.mapMeetProposal(updated) : null;
   }
 
   public blockUser(blockerId: string, blockedId: string) {

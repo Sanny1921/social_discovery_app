@@ -6,7 +6,7 @@ import { db } from '../db/store.js';
 let ioInstance: SocketIOServer | null = null;
 const userSockets = new Map<string, Set<Socket>>();
 
-type Reply = (value: { success: boolean; code?: number; message?: string }) => void;
+type Reply = (value: { success: boolean; code?: number; message?: string; data?: unknown }) => void;
 
 function sessionUser(socket: Socket) {
   const token = socket.handshake.auth?.token;
@@ -67,10 +67,13 @@ export function initSocketIO(server: HTTPServer, corsOrigin: string) {
 
     socket.on('chat:send_message', (input: unknown, ack?: Reply) => {
       if (sessionUser(socket)?.id !== userId) return reject(ack, 401, 'Authentication required');
-      const { matchId, receiverId, content } =
-        (input || {}) as { matchId?: unknown; receiverId?: unknown; content?: unknown };
+      const { matchId, receiverId, content, clientMessageId } =
+        (input || {}) as { matchId?: unknown; receiverId?: unknown; content?: unknown; clientMessageId?: unknown };
       if (typeof content !== 'string' || !content.trim() || content.length > 2000) {
         return reject(ack, 400, 'Enter a message of up to 2,000 characters.');
+      }
+      if (clientMessageId !== undefined && (typeof clientMessageId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(clientMessageId))) {
+        return reject(ack, 400, 'Invalid client message reference.');
       }
       let targetMatchId: string;
       let peerId: string | null;
@@ -85,10 +88,24 @@ export function initSocketIO(server: HTTPServer, corsOrigin: string) {
       }
       if (!peerId) return reject(ack, 403, 'Conversation unavailable');
 
-      const message = db.createMessage(targetMatchId, userId, content.trim());
+      const message = db.createMessage(targetMatchId, userId, content.trim(), clientMessageId as string | undefined);
       const payload = { ...message, _id: message.id };
+      if (typeof ack === 'function') ack({ success: true, data: payload });
       notifyUser(userId, 'chat:receive_message', payload);
       notifyUser(peerId, 'chat:receive_message', payload);
+    });
+
+    socket.on('chat:received', (input: unknown, ack?: Reply) => {
+      if (sessionUser(socket)?.id !== userId) return reject(ack, 401, 'Authentication required');
+      const { matchId, messageId } = (input || {}) as { matchId?: unknown; messageId?: unknown };
+      if (typeof matchId !== 'string' || typeof messageId !== 'string') {
+        return reject(ack, 400, 'Invalid message reference.');
+      }
+      const peerId = db.getConversationPeer(matchId, userId);
+      if (!peerId) return reject(ack, 403, 'Conversation unavailable.');
+      const message = db.markMessageDelivered(matchId, messageId, peerId);
+      if (!message) return reject(ack, 403, 'Message unavailable.');
+      notifyUser(peerId, 'chat:delivered', message);
       if (typeof ack === 'function') ack({ success: true });
     });
 
