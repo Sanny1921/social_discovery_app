@@ -44,6 +44,25 @@ router.get('/', (req: AuthenticatedRequest, res: Response) => {
   });
 });
 
+router.get('/blocked-users', (req: AuthenticatedRequest, res: Response) => {
+  return res.json({ success: true, data: db.getBlockedUsers(req.user!.id) });
+});
+
+router.put('/blocked-users/:userId', (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
+  const peerId = String(req.params.userId);
+  if (userId === peerId || !db.findUserById(peerId)) {
+    return res.status(404).json({ success: false, message: 'Profile unavailable' });
+  }
+  db.blockUser(userId, peerId);
+  return res.json({ success: true });
+});
+
+router.delete('/blocked-users/:userId', (req: AuthenticatedRequest, res: Response) => {
+  db.unblockUser(req.user!.id, String(req.params.userId));
+  return res.json({ success: true });
+});
+
 router.get('/:id/messages', (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
   const matchId = req.params.id as string;
@@ -78,7 +97,6 @@ router.post('/:id/block', (req: AuthenticatedRequest, res: Response) => {
   const otherId = requirePeer(req, res);
   if (!otherId) return;
   db.blockUser(req.user.id, otherId);
-  db.endMatch(matchId);
 
   return res.json({ success: true, message: 'User blocked' });
 });

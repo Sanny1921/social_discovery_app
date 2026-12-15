@@ -124,3 +124,23 @@ export const saveMeetupInvite = async (matchId: string, recipientId: string, inv
     return { success: false };
   }
 };
+
+
+export interface BlockedUser { id: string; name: string }
+
+async function blockRequest<T>(method: 'GET' | 'PUT' | 'DELETE', userId?: string): Promise<T> {
+  const token = await getAccessToken();
+  if (!token) throw new Error('Sign in again to manage blocked users.');
+  const path = userId ? '/' + encodeURIComponent(userId) : '';
+  const response = await fetch(`${API_BASE_URL}/matches/blocked-users${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error(result.message || 'Could not update blocked users.');
+  return result.data as T;
+}
+
+export const fetchBlockedUsers = () => blockRequest<BlockedUser[]>('GET');
+export const blockUser = (userId: string) => blockRequest<void>('PUT', userId);
+export const unblockUser = (userId: string) => blockRequest<void>('DELETE', userId);

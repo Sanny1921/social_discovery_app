@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Switch, Platform, StatusBar, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Switch, Platform, StatusBar, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { getTwoFactorStatus, enableTwoFactor, disableTwoFactor, logoutUser } from '../services/auth';
+import { fetchBlockedUsers, unblockUser, type BlockedUser } from '../services/chat';
 import { safeBack, useSafeHardwareBack } from '../utils/navigation';
 import {
   ArrowLeft,
@@ -105,8 +106,46 @@ export default function SettingsScreen() {
     }
   };
 
+  const [blockedVisible, setBlockedVisible] = useState(false);
+  const [blockedUsers, setBlockedUsers] = useState<BlockedUser[]>([]);
+  const [blockedBusy, setBlockedBusy] = useState(false);
+  const [blockedError, setBlockedError] = useState('');
+  const loadBlocked = async () => {
+    setBlockedVisible(true);
+    setBlockedBusy(true);
+    setBlockedError('');
+    try { setBlockedUsers(await fetchBlockedUsers()); }
+    catch (error) { setBlockedError(error instanceof Error ? error.message : 'Could not load blocked users.'); }
+    finally { setBlockedBusy(false); }
+  };
+  const handleUnblock = async (id: string) => {
+    setBlockedBusy(true);
+    setBlockedError('');
+    try {
+      await unblockUser(id);
+      setBlockedUsers((users) => users.filter((user) => user.id !== id));
+    } catch (error) { setBlockedError(error instanceof Error ? error.message : 'Could not unblock this user.'); }
+    finally { setBlockedBusy(false); }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
+      <Modal visible={blockedVisible} animationType="slide" onRequestClose={() => setBlockedVisible(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFF9FA', padding: 20 }}>
+          <SettingRow icon={<ArrowLeft color="#E8407F" size={18} />} title="Back" onPress={() => setBlockedVisible(false)} />
+          <Text accessibilityRole="header">Blocked users</Text>
+          {blockedError ? <Text accessibilityRole="alert">{blockedError}</Text> : null}
+          {blockedError && !blockedBusy ? <SettingRow icon={<UserX color="#E8407F" size={18} />} title="Retry" onPress={loadBlocked} /> : null}
+          {blockedBusy ? <Text>Working…</Text> : null}
+          {!blockedBusy && !blockedError && !blockedUsers.length ? <Text>No blocked users.</Text> : null}
+          <ScrollView>
+            {blockedUsers.map((user) => (
+              <SettingRow key={user.id} icon={<UserX color="#E8407F" size={18} />} title={user.name}
+                subtitle="Tap to unblock" onPress={() => { if (!blockedBusy) void handleUnblock(user.id); }} />
+            ))}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
       <StatusBar barStyle="dark-content" backgroundColor="#FFF1F5" />
 
       {/* Clean Top Header */}
@@ -209,12 +248,7 @@ export default function SettingsScreen() {
             icon={<UserX size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Blocked Users"
             subtitle="Manage people you've blocked"
-            onPress={() =>
-              Alert.alert(
-                'Blocked Users',
-                'Any user you block from Discovery or Chat is immediately removed from your matches and cannot contact you.'
-              )
-            }
+            onPress={loadBlocked}
           />
           <SettingRow
             icon={<Eye size={18} color="#E8407F" strokeWidth={2.2} />}

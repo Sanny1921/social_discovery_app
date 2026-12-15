@@ -21,7 +21,7 @@ import {
 } from 'lucide-react-native';
 import { fetchDiscoveryFeed } from '../services/matching';
 import { User } from '../data/mockData';
-import { blockMatchParticipant } from '../services/chat';
+import { blockUser } from '../services/chat';
 
 const { width } = Dimensions.get('window');
 
@@ -117,23 +117,26 @@ export default function DiscoverScreen() {
   };
 
   const handleBlockUser = (userId: string) => {
-    Alert.alert(
-      'Block User',
-      'Are you sure you want to block this user? You will no longer see them in discovery or chat.',
-      [
+    const message = 'Block this user? You will no longer see each other in Explore or chat.';
+    const confirmBlock = async () => {
+      try {
+        await blockUser(userId);
+        setUsers((prev) => prev.filter((u) => u.id !== userId));
+        setDetailModalVisible(false);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : 'Try again.';
+        if (Platform.OS === 'web') window.alert(detail);
+        else Alert.alert('Could not block user', detail);
+      }
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm(message)) void confirmBlock();
+    } else {
+      Alert.alert('Block User', message, [
         { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Block',
-          style: 'destructive',
-          onPress: async () => {
-            await blockMatchParticipant(`block-${userId}`);
-            setUsers((prev) => prev.filter((u) => u.id !== userId));
-            setDetailModalVisible(false);
-            Alert.alert('Blocked', 'User has been blocked.');
-          },
-        },
-      ]
-    );
+        { text: 'Block', style: 'destructive', onPress: confirmBlock },
+      ]);
+    }
   };
 
   return (

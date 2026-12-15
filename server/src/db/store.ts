@@ -772,14 +772,31 @@ class DatabaseStore {
   }
 
   public blockUser(blockerId: string, blockedId: string) {
-    const id = `blk_${Date.now()}`;
     const now = new Date().toISOString();
-    sqlite.prepare('INSERT OR IGNORE INTO blocks (id, blocker_id, blocked_id, created_at) VALUES (?, ?, ?, ?)').run(
-      id,
-      blockerId,
-      blockedId,
-      now
-    );
+    sqlite.exec('BEGIN IMMEDIATE');
+    try {
+      sqlite.prepare('INSERT OR IGNORE INTO blocks (id, blocker_id, blocked_id, created_at) VALUES (?, ?, ?, ?)')
+        .run(uuidv4(), blockerId, blockedId, now);
+      sqlite.prepare(`UPDATE matches SET status = 'ended' WHERE status = 'active'
+        AND ((user_a_id = ? AND user_b_id = ?) OR (user_a_id = ? AND user_b_id = ?))`)
+        .run(blockerId, blockedId, blockedId, blockerId);
+      sqlite.prepare(`UPDATE meet_proposals SET status = 'CANCELLED' WHERE status = 'PENDING'
+        AND ((proposed_by = ? AND recipient_id = ?) OR (proposed_by = ? AND recipient_id = ?))`)
+        .run(blockerId, blockedId, blockedId, blockerId);
+      sqlite.exec('COMMIT');
+    } catch (error) {
+      sqlite.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  public unblockUser(blockerId: string, blockedId: string) {
+    sqlite.prepare('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').run(blockerId, blockedId);
+  }
+
+  public getBlockedUsers(blockerId: string): Array<{ id: string; name: string }> {
+    return sqlite.prepare(`SELECT u.id, u.name FROM blocks b JOIN users u ON u.id = b.blocked_id
+      WHERE b.blocker_id = ? ORDER BY b.created_at DESC`).all(blockerId) as Array<{ id: string; name: string }>;
   }
 
   public createPost(userId: string, caption: string, mediaUrl: string) {
