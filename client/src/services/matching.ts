@@ -34,18 +34,28 @@ export interface SwipeResponse {
   };
 }
 
-export const fetchDiscoverySnapshot = async (limit = 20): Promise<{ users: User[]; locationRequired: boolean }> => {
-  if (DEMO_MODE) return { users: DEMO_USERS.slice(0, limit), locationRequired: false };
+export const fetchIntentOptions = async (): Promise<{ id: string; name: string }[]> => {
+  const res = await fetch(API_BASE_URL + '/intents');
+  const result = await res.json();
+  if (!res.ok || !result.success || !Array.isArray(result.data)) throw new Error('Unable to load connection intents.');
+  return result.data;
+};
+
+export const fetchDiscoverySnapshot = async (limit = 20, intent?: string, mood?: string): Promise<{ users: User[]; locationRequired: boolean; moods: string[] }> => {
+  if (DEMO_MODE) return { users: DEMO_USERS.slice(0, limit), locationRequired: false, moods: [] };
   const token = await getAccessToken();
   if (!token) throw new Error('Sign in to see nearby profiles.');
-  const res = await fetch(API_BASE_URL + '/users/discovery?limit=' + limit, {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (intent) query.set('intent', intent);
+  if (mood) query.set('mood', mood);
+  const res = await fetch(API_BASE_URL + '/users/discovery?' + query, {
     headers: { Authorization: 'Bearer ' + token },
   });
   const data = await res.json();
   if (!res.ok || !data.success || !Array.isArray(data.data)) {
     throw new Error(data.message || 'Could not load nearby profiles.');
   }
-  return { users: data.data.map((user: ApiUser) => normalizeApiUser(user)), locationRequired: Boolean(data.locationRequired) };
+  return { users: data.data.map((user: ApiUser) => normalizeApiUser(user)), locationRequired: Boolean(data.locationRequired), moods: Array.isArray(data.availableMoods) ? data.availableMoods : [] };
 };
 
 export const fetchDiscoveryFeed = async (limit = 20): Promise<User[]> => {

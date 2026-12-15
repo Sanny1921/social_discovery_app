@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/ui/AppText';
@@ -8,16 +8,13 @@ import Button from '../../components/ui/Button';
 import OnboardingHeader from '../../components/onboarding/OnboardingHeader';
 import { Users, MessageCircle, Gamepad2, BookOpen, Bike, Heart } from 'lucide-react-native';
 import { useOnboarding } from '../../context/OnboardingContext';
+import { fetchIntentOptions } from '../../services/matching';
 import { saveUserIntents } from '../../services/users';
 
-const INTENTS = [
-  { id: 'friendship', label: 'Friendship', icon: Users },
-  { id: 'talk', label: 'Someone to Talk To', icon: MessageCircle },
-  { id: 'gaming', label: 'Gaming Partner', icon: Gamepad2 },
-  { id: 'study', label: 'Study Partner', icon: BookOpen },
-  { id: 'activity', label: 'Activity Partner', icon: Bike },
-  { id: 'dating', label: 'Dating', icon: Heart },
-];
+const INTENT_ICONS: Record<string, typeof Users> = {
+  friendship: Users, someone_to_talk_to: MessageCircle, gaming_partner: Gamepad2,
+  study_partner: BookOpen, activity_partner: Bike, dating: Heart,
+};
 
 export default function IntentScreen() {
   const router = useRouter();
@@ -26,6 +23,14 @@ export default function IntentScreen() {
   const [loading, setLoading] = useState(false);
   const [saveError, setSaveError] = useState('');
   const sending = useRef(false);
+  const [intentOptions, setIntentOptions] = useState<{ id: string; name: string }[]>([]);
+  const [optionsError, setOptionsError] = useState('');
+  const loadOptions = async () => {
+    setOptionsError('');
+    try { setIntentOptions(await fetchIntentOptions()); }
+    catch { setOptionsError('Could not load connection intents. Tap to retry.'); }
+  };
+  useEffect(() => { void loadOptions(); }, []);
 
   const handleToggle = (label: string) => {
     setSelected((prev) => (prev.includes(label) ? prev.filter((i) => i !== label) : [...prev, label]));
@@ -63,13 +68,14 @@ export default function IntentScreen() {
 
         {/* Intent Cards */}
         <View style={styles.list}>
-          {INTENTS.map((item) => {
-            const isSelected = selected.includes(item.label);
-            const Icon = item.icon;
+          {optionsError ? <TouchableOpacity onPress={loadOptions}><Text>{optionsError}</Text></TouchableOpacity> : null}
+          {intentOptions.map((item) => {
+            const isSelected = selected.includes(item.name);
+            const Icon = INTENT_ICONS[item.id] || Users;
             return (
               <TouchableOpacity
                 key={item.id}
-                onPress={() => handleToggle(item.label)}
+                onPress={() => handleToggle(item.name)}
                 activeOpacity={0.8}
                 style={[
                   styles.card,
@@ -79,7 +85,7 @@ export default function IntentScreen() {
                 <View style={[styles.iconWrapper, isSelected ? styles.iconActive : styles.iconInactive]}>
                   <Icon size={20} color={isSelected ? Colors.white : Colors.pink} />
                 </View>
-                <Text style={[styles.cardLabel, isSelected && styles.textActive]}>{item.label}</Text>
+                <Text style={[styles.cardLabel, isSelected && styles.textActive]}>{item.name}</Text>
               </TouchableOpacity>
             );
           })}

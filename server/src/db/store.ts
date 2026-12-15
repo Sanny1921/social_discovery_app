@@ -5,6 +5,7 @@ import { ENV } from '../config/env.js';
 import { sqlite } from './sqlite.js';
 import { getAge, isAdult } from '../services/eligibility.js';
 import { getOnboardingProgress } from '../services/onboarding-progress.js';
+import { DISCOVERY_INTENTS, normalizeIntent } from '../services/intents.js';
 import { DEFAULT_RADIUS, distanceKm, freshCoordinates, type LocationSource } from '../services/geo.js';
 import { supabase, isSupabaseConfigured } from './supabase.js';
 
@@ -125,28 +126,13 @@ const DEFAULT_INTERESTS = [
   { id: 'gym_fitness', name: 'Gym & Fitness' },
 ];
 
-const DEFAULT_INTENTS = [
-  { id: 'dating', name: 'Dating' },
-  { id: 'friendship', name: 'Friendship' },
-  { id: 'networking', name: 'Networking' },
-  { id: 'just_talking', name: 'Just Talking' },
-];
-
-function calculateAge(dob?: string | null): number {
-  if (!dob) return 23;
-  const birth = new Date(dob);
-  const diff = Date.now() - birth.getTime();
-  const age = Math.floor(diff / (1000 * 60 * 60 * 24 * 365.25));
-  return isNaN(age) || age < 18 ? 23 : age;
-}
-
 class DatabaseStore {
   public getInterests() {
     return DEFAULT_INTERESTS;
   }
 
   public getIntents() {
-    return DEFAULT_INTENTS;
+    return DISCOVERY_INTENTS;
   }
 
   public createOtp(target: string, otp: string, expiryMinutes = ENV.OTP_EXPIRY_MINUTES): { id: string; expiresAt: string } {
@@ -312,7 +298,7 @@ class DatabaseStore {
 
     const intents = (
       sqlite.prepare('SELECT intent FROM user_intents WHERE user_id = ?').all(row.id) as any[]
-    ).map((i) => i.intent);
+    ).map((i) => normalizeIntent(i.intent)).filter((i): i is string => Boolean(i));
 
     const loc = sqlite.prepare('SELECT * FROM user_locations WHERE user_id = ?').get(row.id) as any;
 

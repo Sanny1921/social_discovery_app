@@ -1,5 +1,5 @@
 import ProfileImage from '../components/ui/ProfileImage';
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator, RefreshControl, Dimensions, Modal, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../components/ui/AppText';
@@ -20,20 +20,22 @@ import {
   UserX,
   Settings,
 } from 'lucide-react-native';
-import { fetchDiscoverySnapshot } from '../services/matching';
+import { fetchDiscoverySnapshot, fetchIntentOptions } from '../services/matching';
 import { User } from '../data/mockData';
 import { blockUser } from '../services/chat';
 
 const { width } = Dimensions.get('window');
-
-const FILTER_TABS = ['All', 'Dating', 'Friendship', 'Someone to Talk To'];
 
 export default function DiscoverScreen() {
   const router = useRouter();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeFilter, setActiveFilter] = useState('All');
+  const [activeFilter, setActiveFilter] = useState('');
+  const [activeMood, setActiveMood] = useState('');
+  const [intentOptions, setIntentOptions] = useState<{ id: string; name: string }[]>([]);
+  const [moods, setMoods] = useState<string[]>([]);
+  const discoveryRequest = useRef(0);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [myLocation, setMyLocation] = useState('');
@@ -41,22 +43,29 @@ export default function DiscoverScreen() {
   const [locationRequired, setLocationRequired] = useState(false);
   const [feedError, setFeedError] = useState('');
   const loadFeed = useCallback(async () => {
+    const requestId = ++discoveryRequest.current;
     setFeedError('');
     try {
-      const [result, cached] = await Promise.all([fetchDiscoverySnapshot(30), getUserCache()]);
+      const [result, cached, options] = await Promise.all([
+        fetchDiscoverySnapshot(30, activeFilter || undefined, activeMood || undefined),
+        getUserCache(), fetchIntentOptions().catch(() => null),
+      ]);
+      if (requestId !== discoveryRequest.current) return;
       setUsers(result.users);
+      setMoods(result.moods);
+      if (options) setIntentOptions(options);
       setLocationRequired(result.locationRequired);
       setMyLocation(result.locationRequired ? '' : getLocationName(cached?.location));
     } catch (error) {
+      if (requestId !== discoveryRequest.current) return;
       setFeedError(error instanceof Error ? error.message : 'Unable to load nearby profiles.');
       setUsers([]);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestId === discoveryRequest.current) { setLoading(false); setRefreshing(false); }
     }
-  }, []);
+  }, [activeFilter, activeMood]);
 
-  useFocusEffect(useCallback(() => { void loadFeed(); }, [loadFeed]));
+  useFocusEffect(useCallback(() => { void loadFeed(); return () => { ++discoveryRequest.current; }; }, [loadFeed]));
   const openLocation = () => router.push({ pathname: '/onboarding/manual-location', params: { returnTo: 'explore' } });
 
   const handleRefresh = () => {
@@ -64,11 +73,7 @@ export default function DiscoverScreen() {
     loadFeed();
   };
 
-  const filteredUsers = users.filter((u) => {
-    if (activeFilter === 'All') return true;
-    const intents = u.connectionIntents || [u.intent].filter(Boolean);
-    return intents.some((i) => (i || '').toLowerCase().includes(activeFilter.toLowerCase()));
-  });
+  const filteredUsers = users;
 
   const handleOpenProfile = (user: User) => {
     setSelectedUser(user);
@@ -144,21 +149,31 @@ export default function DiscoverScreen() {
       {/* Filter Tabs */}
       <View style={styles.filterSection}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-          {FILTER_TABS.map((tab) => {
-            const isActive = activeFilter === tab;
+          {[{ id: '', name: 'All' }, ...intentOptions].map((tab) => {
+            const isActive = activeFilter === tab.id;
             return (
               <TouchableOpacity
-                key={tab}
+                key={tab.id}
                 style={[styles.filterChip, isActive && styles.filterChipActive]}
-                onPress={() => setActiveFilter(tab)}
+                onPress={() => setActiveFilter(tab.id)}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>{tab}</Text>
+                <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>{tab.name}</Text>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
       </View>
+
+      {moods.length > 0 || activeMood ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.filterScroll}>
+          {['', ...new Set([...moods, ...(activeMood ? [activeMood] : [])])].map((mood) => (
+            <TouchableOpacity key={mood || 'any'} style={[styles.filterChip, activeMood === mood && styles.filterChipActive]} onPress={() => setActiveMood(mood)}>
+              <Text style={[styles.filterChipText, activeMood === mood && styles.filterChipTextActive]}>{mood || 'Any Talk Now mood'}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      ) : null}
 
       {/* Main Discover Feed */}
       {loading ? (

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Switch, Platform, StatusBar, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../components/ui/AppText';
+import { Colors } from '../constants/theme';
 import { useRouter } from 'expo-router';
 import { logoutUser } from '../services/auth';
 import { fetchBlockedUsers, unblockUser, type BlockedUser } from '../services/chat';

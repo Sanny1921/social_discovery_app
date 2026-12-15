@@ -4,6 +4,7 @@ import { getOnboardingProgress, markOnboardingComplete } from '../services/onboa
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
 import profilePhotoRoutes from './profilePhotos.routes.js';
+import { normalizeIntent } from '../services/intents.js';
 import { getAge } from '../services/eligibility.js';
 import { DEFAULT_RADIUS, DISCOVERY_RADII, parseCoordinates } from '../services/geo.js';
 
@@ -113,13 +114,15 @@ router.put('/interests', authMiddleware, (req: AuthenticatedRequest, res: Respon
 
 router.put('/intent', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
-  const { intents } = req.body;
-
-  if (!Array.isArray(intents)) {
-    return res.status(400).json({ success: false, message: 'Intents must be an array' });
+  const { intents } = req.body ?? {};
+  if (!Array.isArray(intents) || !intents.length || intents.length > 7) {
+    return res.status(400).json({ success: false, message: 'Choose one or more supported connection intents.' });
   }
-
-  db.setUserIntents(req.user.id, intents);
+  const normalized = intents.map(normalizeIntent);
+  if (normalized.some((intent) => !intent)) {
+    return res.status(400).json({ success: false, message: 'An unsupported connection intent was selected.' });
+  }
+  db.setUserIntents(req.user.id, [...new Set(normalized.filter((intent): intent is string => Boolean(intent)))]);
   const updated = db.findUserById(req.user.id);
   return res.json({ success: true, data: updated?.intents || [] });
 });

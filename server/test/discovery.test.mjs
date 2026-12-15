@@ -9,8 +9,10 @@ import { distanceKm, freshCoordinates, parseCoordinates } from '../dist/services
 
 const directory = await mkdtemp(join(tmpdir(), 'vibematch-discovery-'));
 process.env.VIBEMATCH_DB_PATH = join(directory, 'test.sqlite');
+process.env.SUPABASE_URL = process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_ANON_KEY = '';
 const { db } = await import('../dist/db/store.js');
 const { sqlite } = await import('../dist/db/sqlite.js');
+assert.equal(sqlite.prepare('PRAGMA database_list').get().file, process.env.VIBEMATCH_DB_PATH, 'test must never use the default database');
 const { generateToken } = await import('../dist/middleware/auth.js');
 const { default: profile } = await import('../dist/routes/profile.routes.js');
 const { default: users } = await import('../dist/routes/users.routes.js');
@@ -83,6 +85,17 @@ test('authenticated nearby list and Talk Now use saved location, age, radius and
   assert.deepEqual((await api(a, '/users/discovery')).data, []);
   assert.equal((await api(b, '/talk-now/join', { topic:'Gaming' }, 'POST')).status, 403);
   await api(b, '/profile/preferences', { profileVisible: true });
+  assert.equal((await api(b, '/profile/intent', { intents: ['not-supported'] })).status, 400);
+  assert.deepEqual((await api(b, '/profile/intent', { intents: ['friendship', 'Just Talking', 'just_talking'] })).data,
+    ['Friendship', 'Someone to Talk To']);
+  await api(b, '/talk-now/join', { topic:'Gaming' }, 'POST');
+  const filtered = await api(a, '/users/discovery?intent=friendship&mood=gaming');
+  assert.deepEqual(filtered.availableMoods, ['Gaming']);
+  assert.deepEqual(filtered.data.map(u => [u.name, u.mood, u.connectionIntents]), [
+    ['Patna B', 'Gaming', ['Friendship', 'Someone to Talk To']],
+  ]);
+  assert.deepEqual((await api(a, '/users/discovery?intent=dating&mood=gaming')).data, []);
+  await api(b, '/talk-now/leave', undefined, 'DELETE');
   assert.equal((await api(c, '/talk-now/join', { topic:'Gaming' }, 'POST')).matched, false);
   assert.equal((await api(a, '/talk-now/join', { topic:'Gaming' }, 'POST')).matched, false);
   assert.equal((await api(b, '/talk-now/join', { topic:'Gaming' }, 'POST')).match.name, 'Patna A');

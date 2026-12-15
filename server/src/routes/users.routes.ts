@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { db } from '../db/store.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { normalizeIntent } from '../services/intents.js';
 import { getAge, isAdult } from '../services/eligibility.js';
 import { DEFAULT_RADIUS, distanceKm, freshCoordinates, privateDistanceLabel } from '../services/geo.js';
 
@@ -13,6 +14,12 @@ router.get('/discovery', authMiddleware, (req: AuthenticatedRequest, res: Respon
   const origin = freshCoordinates(viewer.location);
   if (!origin) return res.json({ success: true, data: [], locationRequired: true });
 
+  const intent = normalizeIntent(req.query.intent);
+  const mood = typeof req.query.mood === 'string' ? req.query.mood.trim().toLowerCase() : '';
+  if ((req.query.intent !== undefined && !intent) ||
+      (req.query.mood !== undefined && (!mood || mood.length > 60))) {
+    return res.status(400).json({ success: false, message: 'Choose a valid intent or Talk Now mood.' });
+  }
   const requestedLimit = Number(req.query.limit ?? 30);
   const limit = Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 100) : 30;
   const radius = viewer.discoveryRadiusKm ?? DEFAULT_RADIUS;
@@ -20,13 +27,18 @@ router.get('/discovery', authMiddleware, (req: AuthenticatedRequest, res: Respon
     const coordinates = freshCoordinates(user.location);
     if (!coordinates) return [];
     const distance = distanceKm(origin, coordinates);
-    return distance <= Math.min(radius, user.discoveryRadiusKm ?? DEFAULT_RADIUS) ? [{user, distance}] : [];
-  }).sort((a, b) => a.distance - b.distance).slice(0, limit);
+    if (distance > Math.min(radius, user.discoveryRadiusKm ?? DEFAULT_RADIUS)) return [];
+    return [{user, distance, activeMood: db.getActiveSession(user.id)?.topic ?? null}];
+  }).sort((a, b) => a.distance - b.distance);
+  const availableMoods = [...new Set(nearby.flatMap(({ activeMood }) => activeMood ? [activeMood] : []))].sort();
+  const filtered = nearby.filter(({ user, activeMood }) =>
+    (!intent || user.intents.includes(intent)) && (!mood || activeMood?.toLowerCase() === mood)).slice(0, limit);
 
   return res.json({
     success: true,
     locationRequired: false,
-    data: nearby.map(({user: u, distance}) => ({
+    availableMoods,
+    data: filtered.map(({user: u, distance, activeMood}) => ({
       id: u.id,
       name: u.name,
       age: getAge(u.dateOfBirth),
@@ -36,13 +48,16 @@ router.get('/discovery', authMiddleware, (req: AuthenticatedRequest, res: Respon
       location: u.location?.name || '',
       online: false,
       vibes: u.interests,
+      intent: u.intents[0] ?? '',
+      connectionIntents: u.intents,
+      mood: activeMood,
       bio: u.bio || '',
       likes: 0,
       commentsCount: 0,
       hasLiked: false,
       verificationStatus: u.isVerified ? 'verified' : 'not_started',
       verified: u.isVerified,
-      isAvailable: Boolean(db.getActiveSession(u.id)),
+      isAvailable: Boolean(activeMood),
       messages: [],
     })),
   });
