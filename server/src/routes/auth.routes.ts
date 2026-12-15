@@ -123,7 +123,7 @@ const handleSendEmailOtp = async (req: any, res: Response) => {
       failedHits.push(Date.now());
       failedSendLog.set(email, failedHits);
 
-      console.warn(`[Auth] Nodemailer OTP delivery failed for ${maskEmail(email)}: ${delivery.reason || 'unknown'}`);
+      console.warn(`[Auth] Nodemailer OTP delivery failed: ${delivery.reason || 'unknown'}`);
       return res.status(502).json({
         success: false,
         message: 'Could not send verification email right now. Please try again shortly.',
@@ -138,7 +138,7 @@ const handleSendEmailOtp = async (req: any, res: Response) => {
     const retryAfter = Math.ceil(RESEND_COOLDOWN_MS / 1000);
     const expiresIn = ENV.OTP_EXPIRY_MINUTES * 60;
 
-    console.log(`[Auth] Email OTP sent via Gmail SMTP to ${maskEmail(email)} (messageId=${delivery.messageId || 'ok'})`);
+    console.log('[Auth] Gmail SMTP accepted an OTP email');
     return res.json({
       success: true,
       message: 'Verification code sent successfully',

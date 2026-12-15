@@ -11,10 +11,24 @@ export interface EmailSendResult {
 let cachedTransporter: Transporter | null = null;
 
 function getEmailCredentials(): { user: string; pass: string } {
+  const raw = (ENV.EMAIL_PASS || ENV.SMTP_PASS || '').trim();
   return {
     user: (ENV.EMAIL_USER || ENV.SMTP_USER || '').trim(),
-    pass: (ENV.EMAIL_PASS || ENV.SMTP_PASS || '').trim(),
+    pass: /^[a-z]{4}( [a-z]{4}){3}$/i.test(raw) ? raw.replace(/ /g, '') : raw,
   };
+}
+
+function safeSmtpFailure(error: unknown): string {
+  const { code, responseCode } = (error ?? {}) as { code?: string; responseCode?: number };
+  if (code === 'EAUTH' || responseCode === 535) return 'Gmail rejected SMTP authentication (535)';
+  if (code === 'ENOTFOUND' || code === 'EDNS' || code === 'EAI_AGAIN') return 'Could not resolve Gmail SMTP host';
+  if (code === 'ETIMEDOUT' || code === 'ECONNECTION' || code === 'ESOCKET') return 'Could not connect to Gmail SMTP';
+  return 'Gmail SMTP request failed';
+}
+
+function acceptedRecipient(info: { accepted?: unknown }, recipient: string): boolean {
+  return Array.isArray(info.accepted) &&
+    info.accepted.some(address => typeof address === 'string' && address.toLowerCase() === recipient);
 }
 
 export function isEmailConfigured(): boolean {
@@ -49,8 +63,8 @@ export async function verifyEmailTransporter(): Promise<{ ok: boolean; error?: s
   try {
     await transporter.verify();
     return { ok: true };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || String(err) };
+  } catch (err: unknown) {
+    return { ok: false, error: safeSmtpFailure(err) };
   }
 }
 
@@ -147,14 +161,12 @@ Security Notice: Never share this code with anyone. If you did not request this 
       text: textBody,
       html: htmlBody,
     });
-    const accepted = Array.isArray(info.accepted) && info.accepted.length > 0;
-    if (!accepted && !info.messageId) {
+    if (!acceptedRecipient(info, cleanEmail)) {
       return { sent: false, provider: 'gmail', reason: 'Mail server did not accept recipient' };
     }
     return { sent: true, provider: 'gmail', messageId: info.messageId };
-  } catch (error: any) {
-    const msg = error?.message || String(error);
-    return { sent: false, provider: 'gmail', reason: msg };
+  } catch (error: unknown) {
+    return { sent: false, provider: 'gmail', reason: safeSmtpFailure(error) };
   }
 }
 
@@ -180,9 +192,12 @@ export async function sendWelcomeEmail(toEmail: string, displayName?: string): P
       text: `Dear ${name},\n\nWelcome to VibeMatch! Your account is ready.\n\nBest regards,\nThe VibeMatch Team`,
       html: `<p>Dear ${escapeHtml(name)},</p><p>Welcome to <strong>VibeMatch</strong>! Your account is ready.</p><p>Best regards,<br>The VibeMatch Team</p>`,
     });
+    if (!acceptedRecipient(info, cleanEmail)) {
+      return { sent: false, provider: 'gmail', reason: 'Mail server did not accept recipient' };
+    }
     return { sent: true, provider: 'gmail', messageId: info.messageId };
-  } catch (error: any) {
-    return { sent: false, provider: 'gmail', reason: error?.message || String(error) };
+  } catch (error: unknown) {
+    return { sent: false, provider: 'gmail', reason: safeSmtpFailure(error) };
   }
 }
 

@@ -69,3 +69,16 @@ After changing backend environment variables, restart the backend process.
 A health response only proves that the HTTP process is answering. Verify the
 deployed commit and use a dedicated staging account to verify OTP delivery,
 sign-in and chat before considering the environment ready.
+
+
+## Local Gmail OTP troubleshooting
+
+Set `EMAIL_USER` and `EMAIL_PASS` together in the backend's ignored
+`server/.env`, then start the backend from `server`. A value explicitly set
+in the launching shell or a higher-priority `.env.local` takes precedence.
+Use a Gmail app password, not your account password. Do not share it or put it
+in any `EXPO_PUBLIC_*` variable. Restart the backend after saving the file
+(Ctrl+C, then `npm run dev`); the running process does not reload SMTP settings.
+A 535 after restart means Gmail rejected authentication; check the account
+and app password. Startup SMTP verification tests authentication only, not
+receipt in an inbox.
