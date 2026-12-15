@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/ui/AppText';
@@ -8,8 +8,7 @@ import Button from '../../components/ui/Button';
 import OnboardingHeader from '../../components/onboarding/OnboardingHeader';
 import { Users, MessageCircle, Gamepad2, BookOpen, Bike, Heart } from 'lucide-react-native';
 import { useOnboarding } from '../../context/OnboardingContext';
-import { updateActiveUser } from '../../data/mockData';
-import { saveUserIntents, completeProfileOnboarding } from '../../services/users';
+import { saveUserIntents } from '../../services/users';
 
 const INTENTS = [
   { id: 'friendship', label: 'Friendship', icon: Users },
@@ -20,22 +19,13 @@ const INTENTS = [
   { id: 'dating', label: 'Dating', icon: Heart },
 ];
 
-const computeAge = (day: string, month: string, year: string) => {
-  const dob = new Date(parseInt(year, 10), parseInt(month, 10) - 1, parseInt(day, 10));
-  const today = new Date();
-  let age = today.getFullYear() - dob.getFullYear();
-  const hasHadBirthdayThisYear =
-    today.getMonth() > dob.getMonth() ||
-    (today.getMonth() === dob.getMonth() && today.getDate() >= dob.getDate());
-  if (!hasHadBirthdayThisYear) age -= 1;
-  return age;
-};
-
 export default function IntentScreen() {
   const router = useRouter();
   const onboarding = useOnboarding();
-  const [selected, setSelected] = useState<string[]>([]);
-  const [, setLoading] = useState(false);
+  const [selected, setSelected] = useState<string[]>(onboarding.connectionIntents);
+  const [loading, setLoading] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const sending = useRef(false);
 
   const handleToggle = (label: string) => {
     setSelected((prev) => (prev.includes(label) ? prev.filter((i) => i !== label) : [...prev, label]));
@@ -44,31 +34,18 @@ export default function IntentScreen() {
   const isValid = selected.length >= 1;
 
   const handleContinue = async () => {
-    if (!isValid) return;
+    if (!isValid || sending.current) return;
+    sending.current = true;
     setLoading(true);
+    setSaveError('');
     try {
-      onboarding.setConnectionIntents(selected);
       await saveUserIntents(selected);
-      await completeProfileOnboarding();
-
-      // Persist everything collected so far onto the active user profile.
-      updateActiveUser({
-        name: onboarding.name || undefined,
-        age: onboarding.day && onboarding.month && onboarding.year
-          ? computeAge(onboarding.day, onboarding.month, onboarding.year)
-          : undefined,
-        avatar: onboarding.photos[0] || undefined,
-        profilePhotos: onboarding.photos,
-        interests: onboarding.interests,
-        connectionIntents: selected,
-        intent: selected[0],
-        phoneVerified: true,
-      } as any);
-
+      onboarding.setConnectionIntents(selected);
       router.push('/onboarding/location');
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save your connection intent. Try again.');
     } finally {
+      sending.current = false;
       setLoading(false);
     }
   };
@@ -108,10 +85,12 @@ export default function IntentScreen() {
           })}
         </View>
 
+        {saveError ? <Text accessibilityRole="alert" style={{ color: '#9E284C' }}>{saveError}</Text> : null}
         <Button
           onPress={handleContinue}
+          loading={loading}
           title="Continue"
-          disabled={!isValid}
+          disabled={!isValid || loading}
           style={styles.submitBtn}
         />
       </ScrollView>

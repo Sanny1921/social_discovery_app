@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, TextInput } from '../../components/ui/AppText';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Search, MapPin, X, Check } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
 import { useOnboarding } from '../../context/OnboardingContext';
@@ -24,9 +24,13 @@ const POPULAR_CITIES = [
 
 export default function ManualLocationScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ returnTo?: string }>();
+  const destination = params.returnTo === 'explore' ? '/explore' : params.returnTo === 'talk-now' ? '/talk-now' : null;
   const onboarding = useOnboarding();
   const [search, setSearch] = useState('');
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
+  const sending = useRef(false);
+  const [saveError, setSaveError] = useState('');
 
   const filteredCities = POPULAR_CITIES.filter(
     (c) =>
@@ -35,14 +39,22 @@ export default function ManualLocationScreen() {
   );
 
   const handleSelectCity = async (city: (typeof POPULAR_CITIES)[0]) => {
+    if (sending.current) return;
+    sending.current = true;
     setSelectedCity(city.name);
+    setSaveError('');
     const locationString = `${city.name}, ${city.state}`;
-    onboarding.setLocation(locationString, { latitude: city.latitude, longitude: city.longitude });
-    await saveUserLocation(locationString, city.latitude, city.longitude);
-
-    setTimeout(() => {
-      router.push('/onboarding/verification-intro');
-    }, 200);
+    try {
+      await saveUserLocation(locationString, city.latitude, city.longitude, 'manual');
+      onboarding.setLocation(locationString, { latitude: city.latitude, longitude: city.longitude });
+      if (destination) router.replace(destination);
+      else router.push('/onboarding/verification-intro');
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save your location. Tap the city to try again.');
+    } finally {
+      sending.current = false;
+      setSelectedCity(null);
+    }
   };
 
   return (
@@ -54,7 +66,7 @@ export default function ManualLocationScreen() {
         {/* Top Header */}
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={() => safeBack(router, '/onboarding/location')}
+            onPress={() => safeBack(router, destination || '/onboarding/location')}
             style={styles.backBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
@@ -84,6 +96,7 @@ export default function ManualLocationScreen() {
           </View>
         </View>
 
+        {saveError ? <Text accessibilityRole="alert" style={{ color: '#9E284C', margin: 12 }}>{saveError}</Text> : null}
         {/* Cities List */}
         <View style={styles.listSection}>
           <Text style={styles.sectionLabel}>POPULAR CITIES</Text>
@@ -96,6 +109,7 @@ export default function ManualLocationScreen() {
               return (
                 <TouchableOpacity
                   onPress={() => handleSelectCity(item)}
+                  disabled={selectedCity !== null}
                   activeOpacity={0.7}
                   style={[styles.cityRow, isSelected && styles.cityRowSelected]}
                 >

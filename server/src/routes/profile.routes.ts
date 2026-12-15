@@ -67,13 +67,16 @@ router.put('/location', authMiddleware, (req: AuthenticatedRequest, res: Respons
 
 router.put('/interests', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
-  const { interests } = req.body;
-
-  if (!Array.isArray(interests)) {
-    return res.status(400).json({ success: false, message: 'Interests must be an array' });
+  const { interests } = req.body ?? {};
+  if (!Array.isArray(interests) || interests.length < 3 || interests.length > 25 ||
+      interests.some((value: unknown) => typeof value !== 'string' || !value.trim() || value.trim().length > 64)) {
+    return res.status(400).json({ success: false, message: 'Choose 3 to 25 valid interests.' });
   }
-
-  db.setUserInterests(req.user.id, interests);
+  const normalized: string[] = interests.map((value: string) => value.trim());
+  if (new Set(normalized.map(value => value.toLowerCase())).size !== normalized.length) {
+    return res.status(400).json({ success: false, message: 'Choose distinct interests.' });
+  }
+  db.setUserInterests(req.user.id, normalized);
   const updated = db.findUserById(req.user.id);
   return res.json({ success: true, data: updated?.interests || [] });
 });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Pressable, Platform, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/ui/AppText';
@@ -31,7 +31,6 @@ import {
 
 import { useOnboarding } from '../../context/OnboardingContext';
 import { saveUserInterests } from '../../services/users';
-import { setOnboardingCompleted } from '../../utils/storage';
 
 interface InterestChipItem {
   id: string;
@@ -137,14 +136,10 @@ export default function InterestsScreen() {
   const onboarding = useOnboarding();
 
   // Initial selected items (5 selected by default as per UX counter spec)
-  const [selectedInterests, setSelectedInterests] = useState<string[]>([
-    'Gaming',
-    'Music',
-    'Photography',
-    'Traveling',
-    'Foodie',
-  ]);
+  const [selectedInterests, setSelectedInterests] = useState<string[]>(onboarding.interests);
   const [loading, setLoading] = useState(false);
+  const sending = useRef(false);
+  const [saveError, setSaveError] = useState('');
 
   const handleToggleInterest = (interestName: string) => {
     if (selectedInterests.includes(interestName)) {
@@ -157,17 +152,18 @@ export default function InterestsScreen() {
   const isMinRequirementMet = selectedInterests.length >= 3;
 
   const handleContinue = async () => {
-    if (!isMinRequirementMet || loading) return;
+    if (!isMinRequirementMet || sending.current) return;
+    sending.current = true;
     setLoading(true);
+    setSaveError('');
     try {
-      if (onboarding?.setInterests) {
-        onboarding.setInterests(selectedInterests);
-      }
       await saveUserInterests(selectedInterests);
+      onboarding.setInterests(selectedInterests);
       router.push('/onboarding/intent');
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save your interests. Try again.');
     } finally {
+      sending.current = false;
       setLoading(false);
     }
   };
@@ -185,16 +181,6 @@ export default function InterestsScreen() {
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <ArrowLeft size={20} color="#2A1020" strokeWidth={2.2} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={async () => {
-            await setOnboardingCompleted(true);
-            router.replace('/talk-now');
-          }}
-          activeOpacity={0.8}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Text style={styles.skipToAppText}>Skip to App</Text>
         </TouchableOpacity>
       </View>
 
@@ -282,6 +268,7 @@ export default function InterestsScreen() {
 
       {/* Fixed Bottom Action Area */}
       <View style={styles.bottomActionContainer}>
+        {saveError ? <Text accessibilityRole="alert" style={{ color: '#9E284C', paddingBottom: 8 }}>{saveError}</Text> : null}
         {/* Main CTA Continue Button */}
         {isMinRequirementMet ? (
           <TouchableOpacity
@@ -296,7 +283,7 @@ export default function InterestsScreen() {
               end={{ x: 1, y: 0 }}
               style={[styles.continueButton, styles.continueButtonActive]}
             >
-              <Text style={styles.continueTextActive}>Continue</Text>
+              <Text style={styles.continueTextActive}>{loading ? 'Saving…' : 'Continue'}</Text>
               <ArrowRight size={20} color="#FFFFFF" strokeWidth={2.5} style={{ marginLeft: 6 }} />
             </LinearGradient>
           </TouchableOpacity>

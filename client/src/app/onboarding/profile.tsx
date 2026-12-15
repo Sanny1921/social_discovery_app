@@ -15,6 +15,8 @@ export default function ProfileInfoScreen() {
   const onboarding = useOnboarding();
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
+  const sending = useRef(false);
+  const [saveError, setSaveError] = useState('');
 
   // Date of birth
   const [day, setDay] = useState('');
@@ -39,52 +41,41 @@ export default function ProfileInfoScreen() {
   const monthRef = useRef<TextInput>(null);
   const yearRef = useRef<TextInput>(null);
 
-  const isDateValid = () => {
-    const d = parseInt(day, 10);
-    const m = parseInt(month, 10);
-    const y = parseInt(year, 10);
-    if (isNaN(d) || isNaN(m) || isNaN(y)) return false;
-    return (
-      d > 0 && d <= 31 &&
-      m > 0 && m <= 12 &&
-      y > 1920 && y <= new Date().getFullYear() - MIN_AGE
-    );
-  };
-
-  const getDobError = () => {
-    if (day.length === 2 && month.length === 2 && year.length === 4) {
-      const d = parseInt(day, 10);
-      const m = parseInt(month, 10);
-      const y = parseInt(year, 10);
-      if (isNaN(d) || isNaN(m) || isNaN(y) || d <= 0 || d > 31 || m <= 0 || m > 12 || y < 1920) {
-        return 'Please enter a valid date (DD / MM / YYYY)';
-      }
-      const maxBirthYear = new Date().getFullYear() - MIN_AGE;
-      if (y > maxBirthYear) {
-        return 'You must be at least 18 years old to join VibeMatch';
-      }
+  const getDobError = (): string | null => {
+    if (day.length !== 2 || month.length !== 2 || year.length !== 4) {
+      return 'Enter a complete date (DD / MM / YYYY).';
     }
-    return null;
+    const d = Number(day);
+    const m = Number(month);
+    const y = Number(year);
+    const today = new Date();
+    const dob = new Date(y, m - 1, d);
+    if (dob.getDate() !== d || dob.getMonth() !== m - 1 || dob.getFullYear() !== y || dob > today) {
+      return 'Please enter a valid date (DD / MM / YYYY).';
+    }
+    let age = today.getFullYear() - y;
+    if (today.getMonth() < m - 1 || (today.getMonth() === m - 1 && today.getDate() < d)) age--;
+    return age >= MIN_AGE ? null : 'You must be at least 18 years old to join VibeMatch.';
   };
 
-  const dobError = getDobError();
-  const isValid = name.trim().length >= 2 && isDateValid() && selectedGender !== '';
+  const eligibilityError = getDobError();
+  const dobError = year.length === 4 && month.length === 2 && day.length === 2 ? eligibilityError : null;
+  const isValid = name.trim().length >= 2 && !eligibilityError && selectedGender !== '';
 
   const handleContinue = async () => {
-    if (!isValid) return;
+    if (!isValid || sending.current) return;
+    sending.current = true;
     setLoading(true);
+    setSaveError('');
     try {
+      const formattedDob = `${year}-${month}-${day}`;
+      await updateBasicProfile({ name: name.trim(), dateOfBirth: formattedDob, gender: selectedGender });
       onboarding.setBasicProfile({ name: name.trim(), day, month, year, gender: selectedGender });
-      const formattedDob = `${year.padStart(4, '0')}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-      await updateBasicProfile({
-        name: name.trim(),
-        dateOfBirth: formattedDob,
-        gender: selectedGender,
-      });
       router.push('/onboarding/photos');
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save your profile. Try again.');
     } finally {
+      sending.current = false;
       setLoading(false);
     }
   };
@@ -238,7 +229,7 @@ export default function ProfileInfoScreen() {
             </View>
             {dobError ? (
               <Text style={styles.errorText}>{dobError}</Text>
-            ) : isDateValid() ? (
+            ) : !eligibilityError ? (
               <Text style={styles.validText}>Age verified: 18+ ✓</Text>
             ) : (
               <Text style={styles.hintText}>You must be 18 or older to use VibeMatch.</Text>
@@ -281,8 +272,10 @@ export default function ProfileInfoScreen() {
           </View>
 
           {/* Primary CTA */}
+          {saveError ? <Text accessibilityRole="alert" style={styles.errorText}>{saveError}</Text> : null}
           <Button
             onPress={handleContinue}
+            loading={loading}
             title="Continue"
             disabled={!isValid || loading}
                         style={[styles.submitBtn, isValid ? styles.activeSubmitBtn : undefined]}

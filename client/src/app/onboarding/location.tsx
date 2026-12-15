@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/ui/AppText';
@@ -18,6 +18,7 @@ export default function LocationOnboardingScreen() {
   const onboarding = useOnboarding();
 
   const [loading, setLoading] = useState(false);
+  const sending = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSkip = () => {
@@ -25,7 +26,8 @@ export default function LocationOnboardingScreen() {
   };
 
   const handleAllowLocation = async () => {
-    if (loading) return;
+    if (sending.current) return;
+    sending.current = true;
     setLoading(true);
     setErrorMessage(null);
 
@@ -35,7 +37,6 @@ export default function LocationOnboardingScreen() {
 
       if (status !== 'granted') {
         setErrorMessage('Location access was denied. You can set your location manually.');
-        setLoading(false);
         return;
       }
 
@@ -45,7 +46,7 @@ export default function LocationOnboardingScreen() {
       });
 
       const { latitude, longitude } = location.coords;
-      let cityString = 'Patna, Bihar';
+      let cityString = 'Current area';
 
       try {
         // Reverse geocode coordinates to get city name
@@ -61,15 +62,16 @@ export default function LocationOnboardingScreen() {
       }
 
       // 3. Store location in context & backend service
+      await saveUserLocation(cityString, latitude, longitude, 'gps');
       onboarding.setLocation(cityString, { latitude, longitude });
-      await saveUserLocation(cityString, latitude, longitude);
 
       // 4. Continue to next onboarding step
-      setLoading(false);
       router.push('/onboarding/verification-intro');
     } catch (error: any) {
       console.error('[LocationScreen] Error requesting location:', error);
-      setErrorMessage('Unable to retrieve location. Please set location manually.');
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to save your location. Try again or set it manually.');
+    } finally {
+      sending.current = false;
       setLoading(false);
     }
   };
