@@ -40,6 +40,7 @@ export default function ChatRoomScreen() {
   const me = useRef('');
   const peer = useRef('');
   const mounted = useRef(true);
+  const generation = useRef(0);
   const [recipient, setRecipient] = useState<{ id: string; name: string; avatar?: string; verified?: boolean } | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputVal, setInputVal] = useState('');
@@ -100,6 +101,7 @@ export default function ChatRoomScreen() {
 
   useEffect(() => {
     mounted.current = true;
+    generation.current++;
     let cancelled = false;
     let serviceSocket: Socket | null = null;
     activeMatch.current = initialMatchId;
@@ -113,11 +115,6 @@ export default function ChatRoomScreen() {
       try {
         const response = await fetchConversationMessages(target, 1, 100);
         if (cancelled || activeMatch.current !== target) return;
-        if (!DEMO_MODE) {
-          setMessages((items) => items.filter((item) => item.delivery === 'pending' || item.delivery === 'failed' ||
-            response.messages.some((message) => message.id === item.id) ||
-            response.meetups.some((invite) => invite.id === item.id)));
-        }
         response.messages.forEach((message) => { showMessage(message); markReceived(message); });
         response.meetups.forEach(showMeetup);
       } catch (error) {
@@ -193,6 +190,7 @@ export default function ChatRoomScreen() {
       mergeMessage({ ...item, delivery: 'failed' });
       return;
     }
+    const activeGeneration = generation.current;
     busySends.current.add(key);
     mergeMessage({ ...item, delivery: 'pending' });
     socket.timeout(7500).emit('chat:send_message', {
@@ -202,7 +200,7 @@ export default function ChatRoomScreen() {
       clientMessageId: key,
     }, (failure: unknown, ack?: { success: boolean; data?: ChatMessage; message?: string }) => {
       busySends.current.delete(key);
-      if (!mounted.current) return;
+      if (!mounted.current || generation.current !== activeGeneration) return;
       if (failure || !ack?.success || !ack.data) {
         setMessages((items) => items.map((other) =>
           other.clientMessageId === key && other.delivery === 'pending' ? { ...other, delivery: 'failed' } : other));

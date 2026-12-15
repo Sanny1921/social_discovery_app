@@ -49,10 +49,14 @@ test('private chat, meetup authorization, retries and block persistence', async 
     await db.createUser({
       id, name, email: name.toLowerCase() + '@example.test', phone: null,
       passwordHash: 'synthetic-test-account', dateOfBirth: '1999-06-20', gender: 'Woman',
-      avatar: '', photos: [], interests: ['Music', 'Books', 'Movies'], intents: ['Friendship'],
+      avatar: '', photos: ['https://example.test/qa-a.jpg', 'https://example.test/qa-b.jpg'], interests: ['Music', 'Books', 'Movies'], intents: ['Friendship'],
       isVerified: false, phoneVerified: false, twoFactorEnabled: false, accountStatus: 'active',
-      createdAt: now, updatedAt: now,
+      createdAt: now, updatedAt: now, location: { name: 'Patna', latitude: 25.59, longitude: 85.13 },
     });
+    const columns = sqlite.prepare('PRAGMA table_info(users)').all();
+    if (columns.some((column) => column.name === 'onboarding_finished_at')) {
+      sqlite.prepare('UPDATE users SET onboarding_finished_at = ? WHERE id = ?').run(now, id);
+    }
     return { id, token: generateToken(id) };
   }
 

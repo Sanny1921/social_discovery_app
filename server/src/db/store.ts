@@ -813,11 +813,11 @@ class DatabaseStore {
   public updateMeetProposal(matchId: string, proposalId: string, actorId: string, status: Exclude<MeetProposal['status'], 'PENDING'>): MeetProposal | null {
     const ownerColumn = status === 'CANCELLED' ? 'proposed_by' : 'recipient_id';
     const proposal = sqlite.prepare(`SELECT * FROM meet_proposals
-      WHERE id = ? AND match_id = ? AND \${ownerColumn} = ?`).get(proposalId, matchId, actorId);
+      WHERE id = ? AND match_id = ? AND ${ownerColumn} = ?`).get(proposalId, matchId, actorId);
     if (!proposal) return null;
     if (proposal.status === status) return this.mapMeetProposal(proposal);
     const updated = sqlite.prepare(`UPDATE meet_proposals SET status = ?
-      WHERE id = ? AND match_id = ? AND \${ownerColumn} = ? AND status = 'PENDING' RETURNING *`)
+      WHERE id = ? AND match_id = ? AND ${ownerColumn} = ? AND status = 'PENDING' RETURNING *`)
       .get(status, proposalId, matchId, actorId);
     return updated ? this.mapMeetProposal(updated) : null;
   }
