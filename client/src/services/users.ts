@@ -43,12 +43,14 @@ export const fetchUserProfile = async (_userId?: string): Promise<User | null> =
           commentsCount: 0,
           hasLiked: false,
           messages: [],
-          verificationStatus: u.isVerified ? 'verified' : 'not_started',
+          verificationStatus: u.verificationStatus === 'verified' && u.isVerified === true
+            ? 'verified' : u.verificationStatus === 'pending' || u.verificationStatus === 'failed'
+              ? u.verificationStatus : 'unverified',
           intent: (u.intents && u.intents[0]) || '',
           connectionIntents: u.intents && u.intents.length > 0 ? u.intents : [],
           isAvailable: true,
           phoneVerified: Boolean(u.phone),
-          profileVerified: Boolean(u.isVerified),
+          profileVerified: u.verificationStatus === 'verified' && u.isVerified === true,
           profilePhotos: photos,
           talkNowAvailable: photos.length >= 2,
         };
@@ -63,7 +65,7 @@ export const fetchUserProfile = async (_userId?: string): Promise<User | null> =
   }
 
   const cached = await getUserCache();
-  return cached || null;
+  return cached ? { ...cached, isVerified: false, profileVerified: false, verified: false, verificationStatus: 'unverified' } : null;
 };
 
 export const updateBasicProfile = async (profileData: {

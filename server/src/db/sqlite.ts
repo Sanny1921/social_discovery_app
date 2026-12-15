@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs';
+import { migrateVerificationStatus } from './verificationMigration.js';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -176,4 +177,4 @@ try {
   sqlite.exec('ALTER TABLE otps ADD COLUMN attempts INTEGER DEFAULT 0;');
 } catch {}
 
-
+migrateVerificationStatus(sqlite);

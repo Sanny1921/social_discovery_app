@@ -30,7 +30,7 @@ router.get('/discovery', authMiddleware, (req: AuthenticatedRequest, res: Respon
     likes: 18,
     commentsCount: 6,
     hasLiked: false,
-    verificationStatus: u.isVerified ? 'verified' : 'not_started',
+    verificationStatus: u.verificationStatus ?? 'unverified',
     verified: u.isVerified,
     isAvailable: true,
     messages: [],

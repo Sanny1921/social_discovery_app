@@ -130,8 +130,8 @@ export const findVibeMatch = async (_userId: string, topic: string): Promise<Use
           likes: 0,
           commentsCount: 0,
           hasLiked: false,
-          verificationStatus: 'verified',
-          verified: true,
+          verificationStatus: 'unverified',
+          verified: false,
           messages: [],
         };
       }

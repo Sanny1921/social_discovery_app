@@ -8,6 +8,8 @@ function hashOtpCode(target: string, otp: string): string {
   return crypto.createHash('sha256').update(`${target.trim().toLowerCase()}:${otp.trim()}`).digest('hex');
 }
 
+export type VerificationStatus = 'unverified' | 'pending' | 'verified' | 'failed';
+
 export interface User {
   id: string;
   name: string;
@@ -25,6 +27,7 @@ export interface User {
   interests: string[];
   intents: string[];
   isVerified: boolean;
+  verificationStatus?: VerificationStatus;
   phoneVerified?: boolean;
   twoFactorEnabled?: boolean;
   accountStatus: 'active' | 'suspended' | 'deleted';
@@ -221,7 +224,7 @@ class DatabaseStore {
       user.education || '',
       user.relationshipGoal || '',
       user.avatar || '',
-      user.isVerified ? 1 : 0,
+      0,
       user.accountStatus || 'active',
       user.twoFactorEnabled ? 1 : 0,
       user.phoneVerified ? 1 : 0,
@@ -259,7 +262,6 @@ class DatabaseStore {
           account_status: user.accountStatus || 'active',
           two_factor_enabled: Boolean(user.twoFactorEnabled),
           phone_verified: Boolean(user.phoneVerified),
-          onboarding_completed: user.isVerified,
         });
       } catch (e) {
         console.warn('[Supabase Sync Warning]', e);
@@ -320,7 +322,8 @@ class DatabaseStore {
       photos,
       interests,
       intents,
-      isVerified: Boolean(row.is_verified),
+      verificationStatus: row.verification_status as VerificationStatus,
+      isVerified: row.verification_status === 'verified',
       phoneVerified: Boolean(row.phone_verified),
       twoFactorEnabled: Boolean(row.two_factor_enabled),
       accountStatus: row.account_status,
@@ -341,14 +344,14 @@ class DatabaseStore {
     const existing = this.findUserById(id);
     if (!existing) return null;
 
-    const updated = { ...existing, ...updates, updatedAt: new Date().toISOString() };
+    const updated = { ...existing, ...updates, isVerified: existing.isVerified, verificationStatus: existing.verificationStatus, updatedAt: new Date().toISOString() };
 
     sqlite
       .prepare(`
       UPDATE users SET
         name = ?, email = ?, phone = ?, date_of_birth = ?, gender = ?,
         bio = ?, occupation = ?, education = ?, relationship_goal = ?,
-        avatar = ?, is_verified = ?, account_status = ?, two_factor_enabled = ?,
+        avatar = ?, account_status = ?, two_factor_enabled = ?,
         phone_verified = ?, updated_at = ?
       WHERE id = ?
     `)
@@ -363,7 +366,6 @@ class DatabaseStore {
         updated.education || '',
         updated.relationshipGoal || '',
         updated.avatar || '',
-        updated.isVerified ? 1 : 0,
         updated.accountStatus || 'active',
         updated.twoFactorEnabled ? 1 : 0,
         updated.phoneVerified ? 1 : 0,
@@ -400,7 +402,6 @@ class DatabaseStore {
           avatar_path: updated.avatar,
           two_factor_enabled: updated.twoFactorEnabled,
           phone_verified: updated.phoneVerified,
-          onboarding_completed: updated.isVerified,
           updated_at: updated.updatedAt,
         })
         .eq('id', id)
@@ -809,7 +810,7 @@ class DatabaseStore {
 
   public getFeed(currentUserId?: string): FeedPost[] {
     const rows = sqlite
-      .prepare('SELECT p.*, u.name, u.avatar, u.date_of_birth, u.bio, u.is_verified FROM posts p JOIN users u ON p.user_id = u.id ORDER BY p.created_at DESC LIMIT 30')
+      .prepare('SELECT p.*, u.name, u.avatar, u.date_of_birth, u.bio, u.verification_status FROM posts p JOIN users u ON p.user_id = u.id ORDER BY p.created_at DESC LIMIT 30')
       .all() as any[];
 
     return rows.map((r) => {
@@ -833,8 +834,8 @@ class DatabaseStore {
           age: calculateAge(r.date_of_birth),
           avatar: r.avatar,
           bio: r.bio,
-          verificationStatus: r.is_verified ? 'verified' : 'not_started',
-          isVerified: Boolean(r.is_verified),
+          verificationStatus: r.verification_status,
+          isVerified: r.verification_status === 'verified',
         },
         likeCount: r.likes_count,
         commentCount: 0,
@@ -859,7 +860,7 @@ class DatabaseStore {
   public getStories() {
     const rows = sqlite
       .prepare(`
-      SELECT s.*, u.name, u.avatar, u.is_verified
+      SELECT s.*, u.name, u.avatar, u.verification_status
       FROM stories s
       JOIN users u ON s.user_id = u.id
       WHERE s.expires_at > datetime('now')
@@ -875,7 +876,7 @@ class DatabaseStore {
             id: r.user_id,
             name: r.name,
             avatar: r.avatar,
-            isVerified: Boolean(r.is_verified),
+            isVerified: r.verification_status === 'verified',
           },
           stories: [],
         });

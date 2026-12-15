@@ -91,21 +91,29 @@ router.put('/intent', authMiddleware, (req: AuthenticatedRequest, res: Response)
   return res.json({ success: true, data: updated?.intents || [] });
 });
 
-router.post('/verify', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
-  if (!req.user) return res.status(401).json({ success: false });
-  const updated = db.updateUser(req.user.id, { isVerified: true });
-  return res.json({ success: true, verified: true, user: updated });
+router.post('/verify', authMiddleware, (_req: AuthenticatedRequest, res: Response) => {
+  // A request from a signed-in client is not an identity/liveness result.
+  // No biometric uploads are accepted while a trusted provider is unavailable.
+  return res.status(503).json({
+    success: false,
+    code: 'VERIFICATION_UNAVAILABLE',
+    status: 'UNVERIFIED',
+    verified: false,
+    message: 'Face verification is unavailable. You can continue without a verified badge.',
+  });
 });
 
 router.get('/verification-status', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
   const fresh = db.findUserById(req.user.id);
-  const isVerified = Boolean(fresh?.isVerified);
+  if (!fresh) return res.status(404).json({ success: false });
+  const status = fresh.verificationStatus || 'unverified';
   return res.json({
     success: true,
-    status: isVerified ? 'VERIFIED' : 'PENDING',
-    verified: isVerified,
-    message: isVerified ? 'Profile verified successfully.' : 'Verification in progress.',
+    available: false,
+    status: status.toUpperCase(),
+    verified: status === 'verified',
+    message: 'New face verification is currently unavailable.',
   });
 });
 

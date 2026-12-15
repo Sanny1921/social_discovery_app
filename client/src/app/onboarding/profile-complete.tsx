@@ -1,28 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../constants/theme';
 import Button from '../../components/ui/Button';
-import VerifiedBadge from '../../components/ui/VerifiedBadge';
 import VibeMatchLogo from '../../components/ui/VibeMatchLogo';
-import { useOnboarding } from '../../context/OnboardingContext';
-import { getUserCache, setOnboardingCompleted } from '../../utils/storage';
+import { setOnboardingCompleted } from '../../utils/storage';
 
 export default function ProfileCompleteScreen() {
   const router = useRouter();
-  const onboarding = useOnboarding();
-  const [isVerified, setIsVerified] = useState(onboarding.verificationStatus === 'verified');
-
-  useEffect(() => {
-    getUserCache().then((cached) => {
-      if (cached?.isVerified || cached?.verificationStatus === 'verified') {
-        setIsVerified(true);
-      }
-    });
-  }, []);
-
   const handleStartTalking = async () => {
     await setOnboardingCompleted(true);
     router.replace('/talk-now');
@@ -40,7 +27,6 @@ export default function ProfileCompleteScreen() {
           Your profile is set up. Choose a topic and meet someone who&apos;s ready to talk.
         </Text>
 
-        {isVerified && <VerifiedBadge variant="label" size={15} />}
 
         <Button onPress={handleStartTalking} title="Start talking" style={styles.startBtn} />
       </View>

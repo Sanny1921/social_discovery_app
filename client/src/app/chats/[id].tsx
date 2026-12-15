@@ -101,8 +101,8 @@ export default function ChatRoomScreen() {
               likes: 0,
               commentsCount: 0,
               hasLiked: false,
-              verificationStatus: 'verified',
-              verified: true,
+              verificationStatus: 'unverified',
+              verified: false,
               messages: []
             };
             setRecipient(partner);

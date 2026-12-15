@@ -15,6 +15,7 @@ export interface Message {
 
 export type VerificationStatus =
   | 'not_started'
+  | 'unverified'
   | 'pending'
   | 'processing'
   | 'verified'

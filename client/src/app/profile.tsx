@@ -35,7 +35,7 @@ export default function ProfileScreen() {
     const loadProfile = async () => {
       const cached = await getUserCache();
       if (cached && isMounted) {
-        setCurrentUser(cached);
+        setCurrentUser({ ...cached, isVerified: false, profileVerified: false, verified: false, verificationStatus: 'unverified' });
         if (cached.avatar) setProfileAvatar(cached.avatar);
         if (cached.profilePhotos) setChosenPhotos(cached.profilePhotos);
       }
