@@ -3,6 +3,8 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { ENV } from './config/env.js';
 import { allowsBrowserOrigin } from './config/browser-origin.js';
+import { authMiddleware } from './middleware/auth.js';
+import { requireCompleteOnboarding } from './services/onboarding.service.js';
 import { initSocketIO } from './socket/index.js';
 
 import authRoutes from './routes/auth.routes.js';
@@ -34,10 +36,10 @@ app.get('/api/health', (_req: Request, res: Response) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api', catalogRoutes);
-app.use('/api/users', usersRoutes);
-app.use('/api/talk-now', talkNowRoutes);
-app.use('/api/matches', matchesRoutes);
-app.use('/api/social', socialRoutes);
+app.use('/api/users', authMiddleware, requireCompleteOnboarding, usersRoutes);
+app.use('/api/talk-now', authMiddleware, requireCompleteOnboarding, talkNowRoutes);
+app.use('/api/matches', authMiddleware, requireCompleteOnboarding, matchesRoutes);
+app.use('/api/social', authMiddleware, requireCompleteOnboarding, socialRoutes);
 
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ success: false, message: 'API endpoint not found' });

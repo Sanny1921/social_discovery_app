@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Animated } from 'react-native';
+import { View, StyleSheet, Animated, Pressable } from 'react-native';
 import { Text } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Gradients } from '../constants/theme';
 import VibeMatchLogo, { VibeMatchWordmark } from '../components/ui/VibeMatchLogo';
-import { getAccessToken, getUserCache, isOnboardingCompleted, clearAuthStorage } from '../utils/storage';
+import { getAccessToken, clearAuthStorage, setOnboardingCompleted } from '../utils/storage';
 import { DEMO_MODE } from '../config/demo';
-import { fetchUserProfile } from '../services/users';
+import { fetchProfileCompletion, ProfileRequestError } from '../services/users';
+import { onboardingRoute } from '../utils/onboarding-route';
 
 export default function SplashScreen() {
   const router = useRouter();
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [scaleAnim] = useState(() => new Animated.Value(1));
   const [opacityAnim] = useState(() => new Animated.Value(0));
 
@@ -50,42 +53,35 @@ export default function SplashScreen() {
 
     let isMounted = true;
 
-    // Check existing session while splash animates
-    const determineNextScreen = async () => {
-      if (DEMO_MODE) return '/talk-now';
-      try {
-        const completed = await isOnboardingCompleted();
-        const token = await getAccessToken();
-        if (token && token !== 'mock-otp-token') {
-          const profile = (await fetchUserProfile()) || (await getUserCache());
-          if (profile) {
-            const hasRealName =
-              !!profile.name && !profile.name.startsWith('VibeUser_') && !profile.name.startsWith('Vibe_');
-            if (completed && hasRealName) return '/talk-now';
-            // Logged in but onboarding unfinished: resume instead of wiping the session
-            return '/onboarding/profile';
-          }
-        }
-        // No usable session: clean any dummy/stale tokens
-        await clearAuthStorage();
-      } catch (err) {
-        console.warn('[SplashScreen] Session restore error:', err);
-      }
-      return '/intro';
-    };
-
     const timer = setTimeout(async () => {
-      const destination = await determineNextScreen();
-      if (isMounted) {
-        router.replace(destination as any);
+      if (DEMO_MODE) {
+        if (isMounted) router.replace('/talk-now');
+        return;
       }
-    }, 2200);
-
+      try {
+        const token = await getAccessToken();
+        if (!token || token === 'mock-otp-token') {
+          await clearAuthStorage();
+          if (isMounted) router.replace('/intro');
+          return;
+        }
+        const progress = await fetchProfileCompletion();
+        await setOnboardingCompleted(progress.completed);
+        if (isMounted) router.replace(onboardingRoute(progress));
+      } catch (error) {
+        if (error instanceof ProfileRequestError && error.status === 401) {
+          await clearAuthStorage();
+          if (isMounted) router.replace('/onboarding/email');
+        } else if (isMounted) {
+          setRestoreError('Could not check your session. Reconnect and try again.');
+        }
+      }
+    }, attempt ? 0 : 1200);
     return () => {
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [scaleAnim, opacityAnim, router]);
+  }, [scaleAnim, opacityAnim, router, attempt]);
 
   return (
     <LinearGradient colors={Gradients.brand} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={styles.container}>
@@ -98,6 +94,14 @@ export default function SplashScreen() {
         <VibeMatchWordmark size={40} light style={styles.wordmark} />
         <Text style={styles.tagline}>Hyperlocal vibes for the next generation</Text>
       </Animated.View>
+      {restoreError ? (
+        <View style={{ padding: 20, alignItems: 'center' }}>
+          <Text accessibilityRole="alert" style={{ color: 'white' }}>{restoreError}</Text>
+          <Pressable accessibilityRole="button" onPress={() => { setRestoreError(null); setAttempt(value => value + 1); }}>
+            <Text style={{ color: 'white', fontWeight: '700', marginTop: 10 }}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <View style={styles.dots}>
         <View style={[styles.dot, styles.dotActive]} />
         <View style={styles.dot} />

@@ -8,7 +8,7 @@ import { MapPin, Navigation, Target, ShieldCheck, Zap, Lock, Shield } from 'luci
 import { Colors } from '../../constants/theme';
 import LocationIllustration from '../../components/onboarding/LocationIllustration';
 import { useOnboarding } from '../../context/OnboardingContext';
-import { saveUserLocation } from '../../services/users';
+import { completeProfileOnboarding, saveUserLocation } from '../../services/users';
 
 const TOTAL_SEGMENTS = 6;
 const CURRENT_SEGMENT = 1;
@@ -21,8 +21,20 @@ export default function LocationOnboardingScreen() {
   const sending = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleSkip = () => {
-    router.push('/onboarding/verification-intro');
+  const handleSkip = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      await completeProfileOnboarding();
+      router.push('/onboarding/verification-intro');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not finish onboarding. Try again.');
+    } finally {
+      sending.current = false;
+      setLoading(false);
+    }
   };
 
   const handleAllowLocation = async () => {
@@ -65,7 +77,8 @@ export default function LocationOnboardingScreen() {
       await saveUserLocation(cityString, latitude, longitude, 'gps');
       onboarding.setLocation(cityString, { latitude, longitude });
 
-      // 4. Continue to next onboarding step
+      // Persist the onboarding decision separately from optional verification.
+      await completeProfileOnboarding();
       router.push('/onboarding/verification-intro');
     } catch (error: any) {
       console.error('[LocationScreen] Error requesting location:', error);
@@ -77,6 +90,7 @@ export default function LocationOnboardingScreen() {
   };
 
   const handleManualLocation = () => {
+    if (sending.current) return;
     router.push('/onboarding/manual-location');
   };
 

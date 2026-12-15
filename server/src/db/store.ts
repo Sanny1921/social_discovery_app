@@ -31,6 +31,7 @@ export interface User {
   intents: string[];
   isVerified: boolean;
   verificationStatus?: VerificationStatus;
+  onboardingFinishedAt?: string | null;
   phoneVerified?: boolean;
   twoFactorEnabled?: boolean;
   accountStatus: 'active' | 'suspended' | 'deleted';
@@ -330,6 +331,7 @@ class DatabaseStore {
       intents,
       verificationStatus: row.verification_status as VerificationStatus,
       isVerified: row.verification_status === 'verified',
+      onboardingFinishedAt: row.onboarding_finished_at ?? null,
       phoneVerified: Boolean(row.phone_verified),
       twoFactorEnabled: Boolean(row.two_factor_enabled),
       accountStatus: row.account_status,

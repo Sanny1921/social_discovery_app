@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { db } from '../db/store.js';
+import { getOnboardingProgress, markOnboardingComplete } from '../services/onboarding.service.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
 import profilePhotoRoutes from './profilePhotos.routes.js';
@@ -150,17 +151,18 @@ router.get('/verification-status', authMiddleware, (req: AuthenticatedRequest, r
 });
 
 router.get('/completion', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
-  if (!req.user) return res.status(401).json({ success: false });
-  const u = db.findUserById(req.user.id) || req.user;
-  const hasPhotos = u.photos && u.photos.length >= 2;
-  const hasInterests = u.interests && u.interests.length > 0;
-  const completed = Boolean(u.name && u.dateOfBirth && hasPhotos && hasInterests);
+  if (!req.user) return res.status(401).json({ success: false, message: 'Authentication required' });
+  return res.json({ success: true, ...getOnboardingProgress(req.user) });
+});
 
-  return res.json({
-    success: true,
-    completed,
-    photoCount: u.photos?.length || (u.avatar ? 1 : 0),
-  });
+router.post('/onboarding/complete', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ success: false, message: 'Authentication required' });
+  const progress = markOnboardingComplete(req.user.id);
+  if (!progress) return res.status(404).json({ success: false, message: 'User not found' });
+  if (!progress.completed) {
+    return res.status(409).json({ success: false, message: 'Save the remaining onboarding steps first.', ...progress });
+  }
+  return res.json({ success: true, ...progress });
 });
 
 export default router;

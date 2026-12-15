@@ -1,5 +1,6 @@
 import { uploadProfilePhotos, type ProfilePhotoInput } from './profilePhotos';
 import { API_BASE_URL } from '../config/api';
+import type { OnboardingProgress } from '../utils/onboarding-route';
 import { DEMO_MODE } from '../config/demo';
 import { DEMO_PROFILE } from '../data/demoData';
 import { getAccessToken, getUserCache, saveUserCache } from '../utils/storage';
@@ -69,7 +70,7 @@ export const fetchUserProfile = async (_userId?: string): Promise<User | null> =
   return cached ? { ...cached, isVerified: false, profileVerified: false, verified: false, verificationStatus: 'unverified' } : null;
 };
 
-class ProfileRequestError extends Error {
+export class ProfileRequestError extends Error {
   constructor(message: string, public readonly status?: number) {
     super(message);
     this.name = 'ProfileRequestError';
@@ -181,20 +182,11 @@ export const saveUserLocation = async (
   return true;
 };
 
-export const fetchProfileCompletion = async () => {
-  try {
-    const token = await getAccessToken();
-    if (token) {
-      const res = await fetch(`${API_BASE_URL}/profile/completion`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      return await res.json();
-    }
-  } catch (err) {
-    console.warn('[UsersService] fetchProfileCompletion error:', err);
-  }
-  return { completed: true, photoCount: 2 };
-};
+export const fetchProfileCompletion = (): Promise<OnboardingProgress> =>
+  requestOwnProfile<OnboardingProgress>('/completion', 'GET');
+
+export const completeProfileOnboarding = (): Promise<OnboardingProgress> =>
+  requestOwnProfile<OnboardingProgress>('/onboarding/complete', 'POST', {});
 
 export const fetchAvailableInterests = async (): Promise<{ id: string; name: string }[]> => {
   try {

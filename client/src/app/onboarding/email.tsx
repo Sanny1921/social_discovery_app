@@ -8,6 +8,7 @@ import Button from '../../components/ui/Button';
 import OnboardingHeader from '../../components/onboarding/OnboardingHeader';
 import { sendEmailOTP, verifyEmailOTP, AuthApiError } from '../../services/auth';
 import { setOnboardingCompleted } from '../../utils/storage';
+import { onboardingRoute } from '../../utils/onboarding-route';
 import { useOnboarding } from '../../context/OnboardingContext';
 import { safeBack } from '../../utils/navigation';
 
@@ -140,18 +141,14 @@ export default function EmailOnboardingScreen() {
   };
 
   const handleVerify = async () => {
-    if (!isOtpComplete) return;
+    if (!isOtpComplete || loading) return;
     setLoading(true);
     try {
       const res = await verifyEmailOTP(email.trim(), enteredOtp);
       if (res && res.token) {
         onboarding.setEmail(email.trim());
-        if (res.profileComplete) {
-          await setOnboardingCompleted(true);
-          router.replace('/talk-now');
-        } else {
-          router.push('/onboarding/profile');
-        }
+        await setOnboardingCompleted(res.onboarding?.completed === true);
+        router.replace(onboardingRoute(res.onboarding));
       } else {
         Alert.alert('Verification Failed', 'Invalid verification code. Please try again.');
       }

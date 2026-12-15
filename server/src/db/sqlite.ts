@@ -193,3 +193,27 @@ for (const statement of [
   catch (error) { if (!(error instanceof Error) || !error.message.includes('duplicate column name')) throw error; }
 }
 migrateVerificationStatus(sqlite);
+// Install once and grandfather only existing accounts whose required profile
+// steps were already persisted. Older device-local gallery paths are retained
+// for data preservation but do not qualify as persisted photos.
+if (!(sqlite.prepare('PRAGMA table_info(users)').all() as { name: string }[])
+  .some(column => column.name === 'onboarding_finished_at')) {
+  sqlite.exec('BEGIN IMMEDIATE');
+  try {
+    sqlite.exec(`
+      ALTER TABLE users ADD COLUMN onboarding_finished_at TEXT;
+      UPDATE users SET onboarding_finished_at = CURRENT_TIMESTAMP
+        WHERE length(trim(name)) >= 2 AND trim(gender) <> ''
+          AND date_of_birth IS NOT NULL
+          AND (SELECT COUNT(DISTINCT url) FROM profile_photos p
+            WHERE p.user_id = users.id AND (p.url LIKE 'https://%' OR p.url LIKE 'http://%' OR p.url LIKE '/api/profile/photos/%/content')) >= 2
+          AND (SELECT COUNT(DISTINCT lower(trim(interest))) FROM user_interests i
+            WHERE i.user_id = users.id AND trim(interest) <> '') >= 3
+          AND EXISTS (SELECT 1 FROM user_intents i WHERE i.user_id = users.id AND trim(intent) <> '');
+      COMMIT;
+    `);
+  } catch (error) {
+    sqlite.exec('ROLLBACK');
+    throw error;
+  }
+}

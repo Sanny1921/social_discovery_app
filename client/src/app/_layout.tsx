@@ -4,6 +4,7 @@ import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { OnboardingProvider } from '../context/OnboardingContext';
 import { FONT_FILES } from '../components/ui/AppText';
+import OnboardingRouteGuard from '../components/OnboardingRouteGuard';
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts(FONT_FILES);
@@ -14,6 +15,7 @@ export default function RootLayout() {
       <OnboardingProvider>
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false }} />
+        <OnboardingRouteGuard />
       </OnboardingProvider>
     </SafeAreaProvider>
   );

@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Search, MapPin, X, Check } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
 import { useOnboarding } from '../../context/OnboardingContext';
-import { saveUserLocation } from '../../services/users';
+import { completeProfileOnboarding, saveUserLocation } from '../../services/users';
 import { safeBack } from '../../utils/navigation';
 
 const POPULAR_CITIES = [
@@ -48,7 +48,10 @@ export default function ManualLocationScreen() {
       await saveUserLocation(locationString, city.latitude, city.longitude, 'manual');
       onboarding.setLocation(locationString, { latitude: city.latitude, longitude: city.longitude });
       if (destination) router.replace(destination);
-      else router.push('/onboarding/verification-intro');
+      else {
+        await completeProfileOnboarding();
+        router.push('/onboarding/verification-intro');
+      }
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save your location. Tap the city to try again.');
     } finally {

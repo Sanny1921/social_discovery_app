@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { db, User } from '../db/store.js';
 import { ENV } from '../config/env.js';
+import { getOnboardingProgress } from '../services/onboarding.service.js';
 import { authMiddleware, AuthenticatedRequest, generateToken } from '../middleware/auth.js';
 import { isEmailConfigured, sendEmailOtp } from '../services/email.service.js';
 
@@ -72,10 +73,6 @@ function checkSendEligibility(email: string, ip: string): { allowed: boolean; re
 function sanitizeUser(user: User) {
   const { passwordHash, ...safe } = user;
   return safe;
-}
-
-function profileComplete(user: User): boolean {
-  return Boolean(user.name && !user.name.startsWith('Vibe_') && user.dateOfBirth);
 }
 
 // Step 1 of login/signup: email a 6-digit code via Nodemailer + Gmail SMTP.
@@ -231,12 +228,14 @@ const handleVerifyEmailOtp = async (req: any, res: Response) => {
     return res.status(403).json({ success: false, message: 'This account is not active' });
   }
 
+  const onboarding = getOnboardingProgress(user);
   return res.json({
     success: true,
     token: generateToken(user.id),
     user: sanitizeUser(user),
     isNewUser,
-    profileComplete: profileComplete(user),
+    profileComplete: onboarding.completed,
+    onboarding,
   });
 };
 
@@ -263,7 +262,9 @@ router.get('/2fa/status', authMiddleware, (_req: AuthenticatedRequest, res: Resp
 router.get('/me', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false, message: 'Not authenticated' });
   const fresh = db.findUserById(req.user.id);
-  return res.json({ success: true, user: sanitizeUser(fresh || req.user) });
+  const user = fresh || req.user;
+  const onboarding = getOnboardingProgress(user);
+  return res.json({ success: true, user: sanitizeUser(user), profileComplete: onboarding.completed, onboarding });
 });
 
 export default router;
