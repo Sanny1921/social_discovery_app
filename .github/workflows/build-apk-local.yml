@@ -45,6 +45,10 @@ jobs:
         working-directory: client
         run: npm ci
 
+      - name: Test release configuration
+        working-directory: client
+        run: npm run test:config
+
       - name: Run TypeScript typecheck
         working-directory: client
         run: npx tsc --noEmit

@@ -24,12 +24,6 @@ jobs:
     env:
       VIBEMATCH_BUILD_ENV: preview
       EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
-      EXPO_PUBLIC_FIREBASE_API_KEY: ${{ vars.EXPO_PUBLIC_FIREBASE_API_KEY || secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
-      EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
-      EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_PROJECT_ID || secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
-      EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
-      EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
-      EXPO_PUBLIC_FIREBASE_APP_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_APP_ID || secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
 
     steps:
       - name: Checkout repository
@@ -55,6 +49,9 @@ jobs:
 
       - name: Install client dependencies
         run: npm ci
+
+      - name: Test release configuration
+        run: npm run test:config
 
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
@@ -88,9 +85,11 @@ jobs:
           echo "apk_url=$APK_URL" >> "$GITHUB_OUTPUT"
 
       - name: Download built APK
+        env:
+          APK_URL: ${{ steps.eas_build.outputs.apk_url }}
         run: |
           set -euo pipefail
-          curl -fsSL "${{ steps.eas_build.outputs.apk_url }}" -o VibeMatch-Android.apk
+          curl --proto "=https" --proto-redir "=https" -fsSL "$APK_URL" -o VibeMatch-Android.apk
           ls -lh VibeMatch-Android.apk
 
       - name: Upload VibeMatch-Android-APK artifact
@@ -108,6 +107,5 @@ jobs:
             echo ""
             echo "- **Build Profile:** \`preview\` (internal APK, embedded JS bundle)"
             echo "- **Android Package:** \`com.vibematch.app\`"
-            echo "- **Direct APK Download URL:** ${{ steps.eas_build.outputs.apk_url }}"
             echo "- **GitHub Artifact:** \`VibeMatch-Android-APK\`"
           } >> "$GITHUB_STEP_SUMMARY"
