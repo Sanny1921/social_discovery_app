@@ -54,3 +54,23 @@ test('production web and native import the configured backend without deriving i
     assert.equal(exported.getSocketBaseUrl(), 'https://backend.example.com');
   }
 });
+
+test('Metro transform caches are partitioned by the selected public API URL', () => {
+  const { spawnSync } = require('node:child_process');
+  const { resolve } = require('node:path');
+  const root = resolve(__dirname, '..');
+  function version(api) {
+    const result = spawnSync(process.execPath, ['-p', 'require("./metro.config.js").cacheVersion'], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, EXPO_PUBLIC_API_URL: api },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+  const apiA = 'https://preview.example.com/api';
+  const apiB = 'https://production.example.com/api';
+  const a = version(apiA);
+  assert.ok(a);
+  assert.equal(a, version(apiA));
+  assert.notEqual(a, version(apiB));
+  assert.ok(!a.includes(apiA));
+});
