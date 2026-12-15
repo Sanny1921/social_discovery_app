@@ -2,6 +2,7 @@ import http from 'http';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { ENV } from './config/env.js';
+import { allowsBrowserOrigin } from './config/browser-origin.js';
 import { initSocketIO } from './socket/index.js';
 
 import authRoutes from './routes/auth.routes.js';
@@ -17,8 +18,9 @@ const server = http.createServer(app);
 
 app.use(
   cors({
-    origin: ENV.CLIENT_ORIGIN === '*' ? true : ENV.CLIENT_ORIGIN,
-    credentials: true,
+    origin: (origin, done) => done(null, allowsBrowserOrigin(origin, ENV.CLIENT_ORIGIN)),
+    allowedHeaders: ['Authorization', 'Content-Type'],
+    exposedHeaders: ['Retry-After'],
   })
 );
 app.use(express.json());

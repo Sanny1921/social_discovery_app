@@ -13,13 +13,17 @@ jobs:
   build-android-apk:
     name: Build VibeMatch Android APK
     runs-on: ubuntu-latest
+    environment: preview
+    permissions:
+      contents: read
 
     defaults:
       run:
         working-directory: client
 
     env:
-      EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || secrets.EXPO_PUBLIC_API_URL }}
+      VIBEMATCH_BUILD_ENV: preview
+      EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
       EXPO_PUBLIC_FIREBASE_API_KEY: ${{ vars.EXPO_PUBLIC_FIREBASE_API_KEY || secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
       EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
       EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_PROJECT_ID || secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
@@ -38,17 +42,16 @@ jobs:
           cache: 'npm'
           cache-dependency-path: 'client/package-lock.json'
 
-      - name: Validate production environment configuration
+      - name: Validate preview build configuration
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "${{ secrets.EXPO_TOKEN }}" ]; then
+          if [ -z "${EXPO_TOKEN:-}" ]; then
             echo "::error::Missing EXPO_TOKEN GitHub Actions secret."
             exit 1
           fi
-          if [ -n "${EXPO_PUBLIC_API_URL:-}" ] && echo "$EXPO_PUBLIC_API_URL" | grep -qiE '^https?://(localhost|127\.0\.0\.1)(:|/|$)'; then
-            echo "::error::EXPO_PUBLIC_API_URL must be a publicly reachable URL, not localhost or 127.0.0.1."
-            exit 1
-          fi
+          npm run validate:release
 
       - name: Install client dependencies
         run: npm ci

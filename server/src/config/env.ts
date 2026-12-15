@@ -34,7 +34,7 @@ function resolveJwtSecret(): string {
 export const ENV = {
   PORT: parseInt(process.env.PORT || '5000', 10),
   JWT_SECRET: resolveJwtSecret(),
-  CLIENT_ORIGIN: process.env.CLIENT_ORIGIN || '*',
+  CLIENT_ORIGIN: process.env.CLIENT_ORIGIN || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:8081,http://127.0.0.1:8081'),
   SUPABASE_URL: process.env.SUPABASE_URL || '',
   SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY || '',
   SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY || '',

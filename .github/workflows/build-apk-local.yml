@@ -12,6 +12,12 @@ jobs:
   build-android-apk-local:
     name: Build VibeMatch Android APK locally
     runs-on: ubuntu-latest
+    environment: preview
+    permissions:
+      contents: read
+    env:
+      VIBEMATCH_BUILD_ENV: preview
+      EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
     timeout-minutes: 60
 
     steps:
@@ -30,6 +36,10 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: 'client/package-lock.json'
+
+      - name: Validate preview build configuration
+        working-directory: client
+        run: npm run validate:release
 
       - name: Install client dependencies
         working-directory: client
