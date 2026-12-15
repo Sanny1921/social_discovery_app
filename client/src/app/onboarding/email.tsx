@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Pressable, Alert, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Pressable, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
@@ -22,6 +22,7 @@ export default function EmailOnboardingScreen() {
   const [email, setEmail] = useState(onboarding.email || '');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<{ message: string; error: boolean } | null>(null);
   const [resending, setResending] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
   const [isFocused, setIsFocused] = useState(false);
@@ -81,6 +82,7 @@ export default function EmailOnboardingScreen() {
     if (!isValidEmail || loading || sendInFlightRef.current) return;
     sendInFlightRef.current = true;
     setLoading(true);
+    setNotice(null);
     try {
       const res = await sendEmailOTP(email.trim());
       onboarding.setEmail(email.trim());
@@ -95,7 +97,7 @@ export default function EmailOnboardingScreen() {
       setStep('verify');
     } catch (e: any) {
       const errInfo = formatSendError(e);
-      Alert.alert(errInfo.title, errInfo.message);
+      setNotice({ message: errInfo.message, error: true });
     } finally {
       sendInFlightRef.current = false;
       setLoading(false);
@@ -143,6 +145,7 @@ export default function EmailOnboardingScreen() {
   const handleVerify = async () => {
     if (!isOtpComplete || loading) return;
     setLoading(true);
+    setNotice(null);
     try {
       const res = await verifyEmailOTP(email.trim(), enteredOtp);
       if (res && res.token) {
@@ -150,11 +153,10 @@ export default function EmailOnboardingScreen() {
         await setOnboardingCompleted(res.onboarding?.completed === true);
         router.replace(onboardingRoute(res.onboarding));
       } else {
-        Alert.alert('Verification Failed', 'Invalid verification code. Please try again.');
+        setNotice({ message: 'Invalid verification code. Please try again.', error: true });
       }
     } catch (e: any) {
-      console.error(e);
-      Alert.alert('Verification Error', e?.message || 'Failed to verify email code.');
+      setNotice({ message: e?.message || 'Failed to verify email code. Try again.', error: true });
     } finally {
       setLoading(false);
     }
@@ -164,6 +166,7 @@ export default function EmailOnboardingScreen() {
     if (secondsLeft > 0 || resending || sendInFlightRef.current) return;
     sendInFlightRef.current = true;
     setResending(true);
+    setNotice(null);
     try {
       const res = await sendEmailOTP(email.trim());
       const nextWait =
@@ -173,10 +176,10 @@ export default function EmailOnboardingScreen() {
             ? res.cooldownSeconds
             : RESEND_SECONDS;
       setSecondsLeft(nextWait);
-      Alert.alert('Code Sent', 'A new verification code has been sent to your email.');
+      setNotice({ message: 'A new verification code has been sent to your email.', error: false });
     } catch (e: any) {
       const errInfo = formatSendError(e);
-      Alert.alert(errInfo.title, errInfo.message);
+      setNotice({ message: errInfo.message, error: true });
     } finally {
       sendInFlightRef.current = false;
       setResending(false);
@@ -190,6 +193,7 @@ export default function EmailOnboardingScreen() {
         onBackPress={() => {
           if (step === 'verify') {
             setStep('input');
+            setNotice(null);
           } else {
             safeBack(router, '/intro');
           }
@@ -244,6 +248,8 @@ export default function EmailOnboardingScreen() {
                 </Text>
               </View>
 
+              {notice ? <Text accessibilityRole={notice.error ? 'alert' : undefined} accessibilityLiveRegion="polite"
+                style={{ marginVertical: 10, color: notice.error ? '#9D174D' : '#166534' }}>{notice.message}</Text> : null}
               {/* CTA Button */}
               <Button
                 onPress={handleSendCode}
@@ -263,7 +269,7 @@ export default function EmailOnboardingScreen() {
                   We sent a 6-digit verification code to{' '}
                   <Text style={styles.highlightText}>{email}</Text>.
                 </Text>
-                <TouchableOpacity onPress={() => setStep('input')} activeOpacity={0.7} style={styles.editBtn}>
+                <TouchableOpacity onPress={() => { setStep('input'); setNotice(null); }} activeOpacity={0.7} style={styles.editBtn}>
                   <Text style={styles.editPhoneText}>Edit email address</Text>
                 </TouchableOpacity>
               </View>
@@ -307,6 +313,8 @@ export default function EmailOnboardingScreen() {
                 )}
               </View>
 
+              {notice ? <Text accessibilityRole={notice.error ? 'alert' : undefined} accessibilityLiveRegion="polite"
+                style={{ marginVertical: 10, color: notice.error ? '#9D174D' : '#166534' }}>{notice.message}</Text> : null}
               {/* Submit Button */}
               <Button
                 onPress={handleVerify}
