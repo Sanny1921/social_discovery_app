@@ -34,6 +34,7 @@ async function user(id) {
   await db.createUser({ id, name: id, dateOfBirth: '1999-01-01', passwordHash: 'test-only', gender: 'Man',
     photos: ['https://example.test/a.png','https://example.test/b.png'], interests: ['Gaming', 'Movies', 'Music'], intents: ['Friendship'],
     isVerified: false, accountStatus: 'active', createdAt: now, updatedAt: now });
+  sqlite.prepare('UPDATE users SET onboarding_finished_at = ? WHERE id = ?').run(now, id);
   return generateToken(id);
 }
 async function api(token, path, body, method = body ? 'PUT' : 'GET') {

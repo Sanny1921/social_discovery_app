@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { ENV } from '../config/env.js';
 import { sqlite } from './sqlite.js';
 import { getAge, isAdult } from '../services/eligibility.js';
+import { getOnboardingProgress } from '../services/onboarding-progress.js';
 import { DEFAULT_RADIUS, distanceKm, freshCoordinates, type LocationSource } from '../services/geo.js';
 import { supabase, isSupabaseConfigured } from './supabase.js';
 
@@ -497,7 +498,7 @@ class DatabaseStore {
       params.push(excludeId, excludeId, excludeId);
     }
     const rows = sqlite.prepare(query).all(...params) as any[];
-    return rows.map((r) => this.findUserById(r.id)!).filter((u) => u && isAdult(u.dateOfBirth));
+    return rows.map((r) => this.findUserById(r.id)!).filter((u) => u && getOnboardingProgress(u).completed);
   }
 
   public createTalkNowSession(session: TalkNowSession): TalkNowSession {
@@ -569,7 +570,7 @@ class DatabaseStore {
   public findTalkNowMatch(userId: string, topic: string): { candidate: User; candidateSessionId: string; distance: number } | null {
     const user = this.findUserById(userId);
     const origin = freshCoordinates(user?.location);
-    if (!user || !origin || !user.profileVisible || !isAdult(user.dateOfBirth)) return null;
+    if (!user || !origin || !user.profileVisible || !getOnboardingProgress(user).completed) return null;
     const now = new Date().toISOString();
     const normalizedTopic = topic.toLowerCase();
 
@@ -596,7 +597,7 @@ class DatabaseStore {
       if (normalizedTopic === 'general' || sTopic === 'general' || sTopic === normalizedTopic) {
         const candidate = this.findUserById(s.user_id);
         const coordinates = freshCoordinates(candidate?.location);
-        if (!candidate || !coordinates || !isAdult(candidate.dateOfBirth)) continue;
+        if (!candidate || !coordinates || !getOnboardingProgress(candidate).completed) continue;
         const distance = distanceKm(origin, coordinates);
         if (distance <= Math.min(user.discoveryRadiusKm ?? DEFAULT_RADIUS, candidate.discoveryRadiusKm ?? DEFAULT_RADIUS)) {
           return { candidate, candidateSessionId: s.id, distance };
@@ -698,12 +699,20 @@ class DatabaseStore {
     const peerId = match.userAId === userId ? match.userBId :
       match.userBId === userId ? match.userAId : null;
     if (!peerId || this.hasBlockBetween(userId, peerId)) return null;
-    return this.findUserById(peerId)?.accountStatus === 'active' ? peerId : null;
+    const peer = this.findUserById(peerId);
+    return peer?.accountStatus === 'active' && getOnboardingProgress(peer).completed ? peerId : null;
   }
 
   public canStartConversation(userId: string, peerId: string): boolean {
-    return userId !== peerId && this.findUserById(peerId)?.accountStatus === 'active' &&
-      !this.hasBlockBetween(userId, peerId);
+    if (userId === peerId || this.hasBlockBetween(userId, peerId)) return false;
+    const user = this.findUserById(userId);
+    const peer = this.findUserById(peerId);
+    if (!user || !peer || peer.accountStatus !== 'active' || !peer.profileVisible ||
+        !getOnboardingProgress(user).completed || !getOnboardingProgress(peer).completed) return false;
+    const origin = freshCoordinates(user.location);
+    const destination = freshCoordinates(peer.location);
+    return Boolean(origin && destination && distanceKm(origin, destination) <=
+      Math.min(user.discoveryRadiusKm ?? DEFAULT_RADIUS, peer.discoveryRadiusKm ?? DEFAULT_RADIUS));
   }
 
   public endMatch(matchId: string): boolean {

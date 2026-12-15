@@ -3,6 +3,7 @@ import type { User } from './store.js';
 import { db } from './store.js';
 import { sqlite } from './sqlite.js';
 import { managedPhotoId } from './profilePhotoRefs.js';
+import { isAdult } from '../services/eligibility.js';
 
 // Additive migration. Binaries share the primary DB's backup and restore boundary.
 // Legacy profile rows are not overwritten or deleted by startup.
@@ -77,10 +78,7 @@ export function readProfilePhoto(viewerId: string, assetId: string): Uint8Array 
       // Apply the same eligibility and visibility gate as discovery (without
       // guessing distances here or revoking avatars in existing chats).
       if (owner.profileVisible === false) return null;
-      const dob = owner.dateOfBirth;
-      const cutoff = new Date();
-      cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 18);
-      if (!dob || !/^\d{4}-\d{2}-\d{2}$/.test(dob) || dob > cutoff.toISOString().slice(0, 10)) return null;
+      if (!isAdult(owner.dateOfBirth)) return null;
     }
   }
   return (sqlite.prepare('SELECT content FROM profile_photo_assets WHERE id = ?').get(assetId) as Pick<Asset, 'content'> | undefined)?.content ?? null;

@@ -57,6 +57,7 @@ test('private chat, meetup authorization, retries and block persistence', async 
     if (columns.some((column) => column.name === 'onboarding_finished_at')) {
       sqlite.prepare('UPDATE users SET onboarding_finished_at = ? WHERE id = ?').run(now, id);
     }
+    db.setUserLocation(id, 'Patna QA', 25.5941, 85.1376, 'manual');
     return { id, token: generateToken(id) };
   }
 

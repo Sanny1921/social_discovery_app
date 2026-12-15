@@ -20,7 +20,7 @@ router.get('/discovery', authMiddleware, (req: AuthenticatedRequest, res: Respon
     const coordinates = freshCoordinates(user.location);
     if (!coordinates) return [];
     const distance = distanceKm(origin, coordinates);
-    return distance <= radius ? [{user, distance}] : [];
+    return distance <= Math.min(radius, user.discoveryRadiusKm ?? DEFAULT_RADIUS) ? [{user, distance}] : [];
   }).sort((a, b) => a.distance - b.distance).slice(0, limit);
 
   return res.json({

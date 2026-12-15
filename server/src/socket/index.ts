@@ -2,15 +2,22 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import { Server as HTTPServer } from 'http';
 import { verifySocketToken } from '../middleware/auth.js';
 import { db } from '../db/store.js';
+import { getOnboardingProgress } from '../services/onboarding-progress.js';
+import { allowsBrowserOrigin } from '../config/browser-origin.js';
 
 let ioInstance: SocketIOServer | null = null;
 const userSockets = new Map<string, Set<Socket>>();
 
 type Reply = (value: { success: boolean; code?: number; message?: string; data?: unknown }) => void;
 
-function sessionUser(socket: Socket) {
+function authenticatedUser(socket: Socket) {
   const token = socket.handshake.auth?.token;
   return typeof token === 'string' ? verifySocketToken(token) : null;
+}
+
+function sessionUser(socket: Socket) {
+  const user = authenticatedUser(socket);
+  return user && getOnboardingProgress(user).completed ? user : null;
 }
 
 function reject(ack: unknown, code: number, message: string) {
@@ -24,9 +31,7 @@ export function notifyUser(userId: string, event: string, payload: unknown) {
 }
 
 export function initSocketIO(server: HTTPServer, corsOrigin: string) {
-  const origins = new Set(corsOrigin.split(',').map(value => value.trim()).filter(Boolean));
-  const permitted = (origin?: string) => !origin || origins.has(origin) ||
-    (origins.has('*') && process.env.NODE_ENV !== 'production');
+  const permitted = (origin?: string) => allowsBrowserOrigin(origin, corsOrigin);
   ioInstance = new SocketIOServer(server, {
     cors: {
       origin: (origin, callback) => callback(null, permitted(origin)),
@@ -35,13 +40,19 @@ export function initSocketIO(server: HTTPServer, corsOrigin: string) {
     },
     allowRequest: (req, callback) => callback(null, permitted(req.headers.origin)),
     transports: ['polling', 'websocket'],
+    maxHttpBufferSize: 16 * 1024,
   });
 
   ioInstance.use((socket, next) => {
-    const user = sessionUser(socket);
+    const user = authenticatedUser(socket);
     if (!user) {
       const error = new Error('Authentication required') as Error & { data?: { code: number } };
       error.data = { code: 401 };
+      return next(error);
+    }
+    if (!getOnboardingProgress(user).completed) {
+      const error = new Error('Complete onboarding to use chat') as Error & { data?: { code: number } };
+      error.data = { code: 403 };
       return next(error);
     }
     socket.data.userId = user.id;
