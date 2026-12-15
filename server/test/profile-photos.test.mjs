@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import express from 'express';
 import sharp from 'sharp';
 
@@ -71,10 +72,28 @@ test('profile photos are stored, normalized, protected, and replaced atomically'
     assert.equal(output.format,'jpeg');
     assert.equal(output.exif,undefined);
     assert.deepEqual(db.findUserById('photo-owner').photos,refs);
+    const disk = new DatabaseSync(path.join(dir, 'data', 'vibematch.db'), { readOnly: true });
+    try {
+      assert.equal(disk.prepare('SELECT COUNT(*) AS total FROM profile_photo_assets').get().total, 2);
+    } finally {
+      disk.close();
+    }
+
+    const visibility = sqlite.prepare('PRAGMA table_info(users)').all().some(({ name }) => name === 'profile_visible');
+    if (visibility) {
+      sqlite.prepare('UPDATE users SET profile_visible = 0 WHERE id = ?').run('photo-owner');
+      assert.equal((await get(refs[0],beta)).status,404);
+      assert.equal((await get(refs[0],alpha)).status,200);
+      sqlite.prepare('UPDATE users SET profile_visible = 1 WHERE id = ?').run('photo-owner');
+    }
 
     assert.equal((await set(gamma,[{retain:refs[0]}],[])).status,409);
     assert.equal((await set(alpha,[{upload:0}],[Buffer.from('not a decoded photo')])).status,422);
     assert.equal((await set(alpha,[{upload:0}],[Buffer.alloc(5 * 1024 * 1024 + 1)])).status,413);
+    const tooManyPixels = await sharp({create:{width:5000,height:5000,channels:3,background:'#ccddee'}}).png().toBuffer();
+    assert.equal((await set(alpha,[{upload:0}],[tooManyPixels])).status,422);
+    const wrongMime = await set(alpha,[{upload:0}],[png],'image/jpeg');
+    assert.equal(wrongMime.status,422);
     assert.deepEqual(db.findUserById('photo-owner').photos,refs);
 
     db.blockUser('photo-viewer','photo-owner');
