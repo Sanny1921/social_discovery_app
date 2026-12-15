@@ -4,13 +4,20 @@ import { db } from '../db/store.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
 const router = Router();
+router.use(authMiddleware);
 
-router.get('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+function requirePeer(req: AuthenticatedRequest, res: Response): string | null {
+  const peer = db.getConversationPeer(String(req.params.id), req.user!.id);
+  if (!peer) res.status(403).json({ success: false, message: 'Conversation unavailable' });
+  return peer;
+}
+
+router.get('/', (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
   const userId = req.user.id;
 
   const matches = db.getMatchesForUser(userId);
-  const conversations = matches.map((m) => {
+  const conversations = matches.filter((m) => db.getConversationPeer(m.id, userId)).map((m) => {
     const otherId = m.userAId === userId ? m.userBId : m.userAId;
     const otherUser = db.findUserById(otherId);
     const lastMsg = db.getLastMessageForMatch(m.id);
@@ -37,10 +44,11 @@ router.get('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   });
 });
 
-router.get('/:id/messages', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+router.get('/:id/messages', (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
   const matchId = req.params.id as string;
-  const limit = parseInt((req.query.limit as string) || '50', 10);
+  if (!requirePeer(req, res)) return;
+  const limit = Math.max(1, Math.min(100, Number.parseInt(String(req.query.limit), 10) || 50));
 
   const messages = db.getMessagesForMatch(matchId, limit).map((m) => ({
     _id: m.id,
@@ -57,39 +65,43 @@ router.get('/:id/messages', authMiddleware, (req: AuthenticatedRequest, res: Res
   });
 });
 
-router.patch('/:id/end', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+router.patch('/:id/end', (req: AuthenticatedRequest, res: Response) => {
   const matchId = req.params.id as string;
+  if (!requirePeer(req, res)) return;
   const ended = db.endMatch(matchId);
   return res.json({ success: ended });
 });
 
-router.post('/:id/block', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/block', (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
   const matchId = req.params.id as string;
-  const match = db.findMatchById(matchId);
-
-  if (match) {
-    const otherId = match.userAId === req.user.id ? match.userBId : match.userAId;
-    db.blockUser(req.user.id, otherId);
-    db.endMatch(matchId);
-  }
+  const otherId = requirePeer(req, res);
+  if (!otherId) return;
+  db.blockUser(req.user.id, otherId);
+  db.endMatch(matchId);
 
   return res.json({ success: true, message: 'User blocked' });
 });
 
-router.post('/:id/invite', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/invite', (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
   const matchId = req.params.id as string;
-  const { recipientId, place, date, time, note } = req.body;
+  const recipientId = requirePeer(req, res);
+  if (!recipientId) return;
+  const { place, date, time, note } = req.body || {};
+  if ([place, date, time].some((value) => typeof value !== 'string' || !value.trim() || value.length > 160) ||
+      (note !== undefined && (typeof note !== 'string' || note.length > 500))) {
+    return res.status(400).json({ success: false, message: 'Provide a valid meetup place, date and time.' });
+  }
 
   const proposal = db.createMeetProposal({
     id: uuidv4(),
     matchId,
     proposedBy: req.user.id,
-    recipientId: recipientId || 'recipient',
-    place: place || 'Local Cafe',
-    date: date || 'Tomorrow',
-    time: time || '5:00 PM',
+    recipientId,
+    place: place.trim(),
+    date: date.trim(),
+    time: time.trim(),
     note: note || '',
     status: 'PENDING',
     createdAt: new Date().toISOString(),

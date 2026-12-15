@@ -9,7 +9,8 @@ export interface AuthenticatedRequest extends Request {
 
 export function resolveUserFromToken(token: string): User | null {
   try {
-    const payload = jwt.verify(token, ENV.JWT_SECRET) as { userId: string };
+    const payload = jwt.verify(token, ENV.JWT_SECRET) as { userId?: string; is2FA?: boolean };
+    if (!payload.userId || payload.is2FA) return null;
     const user = db.findUserById(payload.userId);
     return user && user.accountStatus === 'active' ? user : null;
   } catch {

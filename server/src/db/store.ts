@@ -653,6 +653,26 @@ class DatabaseStore {
     };
   }
 
+  public hasBlockBetween(firstId: string, secondId: string): boolean {
+    return !!sqlite.prepare(`SELECT 1 FROM blocks
+      WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)`)
+      .get(firstId, secondId, secondId, firstId);
+  }
+
+  public getConversationPeer(matchId: string, userId: string): string | null {
+    const match = this.findMatchById(matchId);
+    if (!match || match.status !== 'active') return null;
+    const peerId = match.userAId === userId ? match.userBId :
+      match.userBId === userId ? match.userAId : null;
+    if (!peerId || this.hasBlockBetween(userId, peerId)) return null;
+    return this.findUserById(peerId)?.accountStatus === 'active' ? peerId : null;
+  }
+
+  public canStartConversation(userId: string, peerId: string): boolean {
+    return userId !== peerId && this.findUserById(peerId)?.accountStatus === 'active' &&
+      !this.hasBlockBetween(userId, peerId);
+  }
+
   public endMatch(matchId: string): boolean {
     const info = sqlite.prepare("UPDATE matches SET status = 'ended' WHERE id = ?").run(matchId);
     return info.changes > 0;

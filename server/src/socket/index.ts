@@ -4,84 +4,97 @@ import { verifySocketToken } from '../middleware/auth.js';
 import { db } from '../db/store.js';
 
 let ioInstance: SocketIOServer | null = null;
-const userSockets = new Map<string, string[]>();
+const userSockets = new Map<string, Set<Socket>>();
 
-export function initSocketIO(server: HTTPServer, _corsOrigin: string) {
+type Reply = (value: { success: boolean; code?: number; message?: string }) => void;
+
+function sessionUser(socket: Socket) {
+  const token = socket.handshake.auth?.token;
+  return typeof token === 'string' ? verifySocketToken(token) : null;
+}
+
+function reject(ack: unknown, code: number, message: string) {
+  if (typeof ack === 'function') (ack as Reply)({ success: false, code, message });
+}
+
+export function notifyUser(userId: string, event: string, payload: unknown) {
+  for (const socket of userSockets.get(userId) ?? []) {
+    if (sessionUser(socket)?.id === userId) socket.emit(event, payload);
+  }
+}
+
+export function initSocketIO(server: HTTPServer, corsOrigin: string) {
+  const origins = new Set(corsOrigin.split(',').map(value => value.trim()).filter(Boolean));
+  const permitted = (origin?: string) => !origin || origins.has(origin) ||
+    (origins.has('*') && process.env.NODE_ENV !== 'production');
   ioInstance = new SocketIOServer(server, {
     cors: {
-      origin: (_origin, callback) => callback(null, true),
+      origin: (origin, callback) => callback(null, permitted(origin)),
       credentials: true,
       methods: ['GET', 'POST'],
     },
+    allowRequest: (req, callback) => callback(null, permitted(req.headers.origin)),
     transports: ['polling', 'websocket'],
-    allowEIO3: true,
   });
 
-  ioInstance.use((socket: Socket, next) => {
-    const token = socket.handshake.auth?.token;
-    if (!token) {
-      console.warn('[Socket] Connection rejected: No token provided');
-      return next(new Error('Authentication token required'));
-    }
-
-    const user = verifySocketToken(token);
+  ioInstance.use((socket, next) => {
+    const user = sessionUser(socket);
     if (!user) {
-      console.warn('[Socket] Connection rejected: Invalid or expired token');
-      return next(new Error('Invalid token'));
+      const error = new Error('Authentication required') as Error & { data?: { code: number } };
+      error.data = { code: 401 };
+      return next(error);
     }
-
-    (socket as any).user = user;
+    socket.data.userId = user.id;
     next();
   });
 
-  ioInstance.on('connection', (socket: Socket) => {
-    const user = (socket as any).user;
-    const userId = user.id;
+  ioInstance.on('connection', (socket) => {
+    const userId: string = socket.data.userId;
+    const existing = userSockets.get(userId) ?? new Set();
+    existing.add(socket);
+    userSockets.set(userId, existing);
 
-    const existing = userSockets.get(userId) || [];
-    userSockets.set(userId, [...existing, socket.id]);
-
-    socket.on('chat:join', ({ matchId }: { matchId: string }) => {
-      if (matchId) socket.join(`match:${matchId}`);
+    socket.on('chat:join', (input: unknown, ack?: Reply) => {
+      if (sessionUser(socket)?.id !== userId) return reject(ack, 401, 'Authentication required');
+      const matchId = (input as { matchId?: unknown } | null)?.matchId;
+      if (typeof matchId !== 'string' || !db.getConversationPeer(matchId, userId)) {
+        return reject(ack, 403, 'Conversation unavailable');
+      }
+      // Delivery is sent to the two currently authenticated users, not to a room
+      // whose memberships may still include disconnected/revoked sessions.
+      if (typeof ack === 'function') ack({ success: true });
     });
 
-    socket.on(
-      'chat:send_message',
-      ({ matchId, receiverId, content }: { matchId: string; receiverId?: string; content: string }) => {
-        if (!content || !content.trim()) return;
-
-        let targetMatchId = matchId;
-        if (!targetMatchId && receiverId) {
-          const match = db.createMatch(userId, receiverId, 'General');
-          targetMatchId = match.id;
-        }
-
-        const msg = db.createMessage(targetMatchId, userId, content.trim());
-        const payload = {
-          _id: msg.id,
-          id: msg.id,
-          matchId: targetMatchId,
-          senderId: userId,
-          content: msg.content,
-          createdAt: msg.createdAt,
-        };
-
-        ioInstance?.to(`match:${targetMatchId}`).emit('chat:receive_message', payload);
-
-        if (receiverId) {
-          const recipientSockets = userSockets.get(receiverId) || [];
-          recipientSockets.forEach((sId) => {
-            ioInstance?.to(sId).emit('chat:receive_message', payload);
-          });
-        }
+    socket.on('chat:send_message', (input: unknown, ack?: Reply) => {
+      if (sessionUser(socket)?.id !== userId) return reject(ack, 401, 'Authentication required');
+      const { matchId, receiverId, content } =
+        (input || {}) as { matchId?: unknown; receiverId?: unknown; content?: unknown };
+      if (typeof content !== 'string' || !content.trim() || content.length > 2000) {
+        return reject(ack, 400, 'Enter a message of up to 2,000 characters.');
       }
-    );
+      let targetMatchId: string;
+      let peerId: string | null;
+      if (typeof matchId === 'string' && matchId) {
+        targetMatchId = matchId;
+        peerId = db.getConversationPeer(matchId, userId);
+      } else if (typeof receiverId === 'string' && db.canStartConversation(userId, receiverId)) {
+        peerId = receiverId;
+        targetMatchId = db.createMatch(userId, receiverId, 'General').id;
+      } else {
+        return reject(ack, 403, 'Conversation unavailable');
+      }
+      if (!peerId) return reject(ack, 403, 'Conversation unavailable');
+
+      const message = db.createMessage(targetMatchId, userId, content.trim());
+      const payload = { ...message, _id: message.id };
+      notifyUser(userId, 'chat:receive_message', payload);
+      notifyUser(peerId, 'chat:receive_message', payload);
+      if (typeof ack === 'function') ack({ success: true });
+    });
 
     socket.on('disconnect', () => {
-      const current = userSockets.get(userId) || [];
-      const filtered = current.filter((id) => id !== socket.id);
-      if (filtered.length > 0) userSockets.set(userId, filtered);
-      else userSockets.delete(userId);
+      existing.delete(socket);
+      if (!existing.size) userSockets.delete(userId);
     });
   });
 
@@ -92,9 +105,7 @@ export function notifyTalkMatch(
   userId: string,
   matchData: { matchId: string; userId: string; topic: string; name?: string; avatar?: string }
 ) {
-  if (!ioInstance) return;
-  const sockets = userSockets.get(userId) || [];
-  sockets.forEach((sId) => {
-    ioInstance?.to(sId).emit('talk:matched', matchData);
-  });
+  if (db.getConversationPeer(matchData.matchId, userId) === matchData.userId) {
+    notifyUser(userId, 'talk:matched', matchData);
+  }
 }
