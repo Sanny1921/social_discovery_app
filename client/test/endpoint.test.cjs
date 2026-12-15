@@ -26,3 +26,31 @@ test('dev supports local emulator and LAN; preview and production refuse demo', 
     EXPO_PUBLIC_API_URL: 'https://api.example.com', EXPO_PUBLIC_DEMO_MODE: 'true',
   }), /Demo mode/);
 });
+
+test('production web and native import the configured backend without deriving it from frontend host', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const ts = require('typescript');
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/config/api.ts'), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  for (const platform of ['web', 'android', 'ios']) {
+    const exported = {};
+    vm.runInNewContext(outputText, {
+      exports: exported,
+      __DEV__: false,
+      window: { location: { hostname: 'frontend.example.com' } },
+      process: { env: { EXPO_PUBLIC_API_URL: 'https://backend.example.com/api' } },
+      require: (name) => ({
+        'expo-constants': { default: {} },
+        'react-native': { Platform: { OS: platform } },
+        './demo': { DEMO_MODE: false },
+        './endpoint': require('../src/config/endpoint'),
+      })[name],
+    });
+    assert.equal(exported.getApiBaseUrl(), 'https://backend.example.com/api');
+    assert.equal(exported.getSocketBaseUrl(), 'https://backend.example.com');
+  }
+});
