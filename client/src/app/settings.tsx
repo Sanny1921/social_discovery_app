@@ -3,7 +3,7 @@ import { View, StyleSheet, ScrollView, TouchableOpacity, Switch, Platform, Statu
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
-import { getTwoFactorStatus, enableTwoFactor, disableTwoFactor, logoutUser } from '../services/auth';
+import { logoutUser } from '../services/auth';
 import { fetchBlockedUsers, unblockUser, type BlockedUser } from '../services/chat';
 import { getDiscoveryPreferences, clearDiscoveryLocation, type DiscoveryPreferences } from '../services/discoveryPreferences';
 import { getUserCache, saveUserCache } from '../utils/storage';
@@ -18,7 +18,6 @@ import {
   Target,
   Heart,
   Zap,
-  Lock,
   Shield,
   UserX,
   Eye,
@@ -47,7 +46,6 @@ export default function SettingsScreen() {
 
   // App Preferences Toggle State
   const [soundHaptics, setSoundHaptics] = useState(true);
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [discovery, setDiscovery] = useState<DiscoveryPreferences | null>(null);
   const [preferenceBusy, setPreferenceBusy] = useState(false);
   const [preferenceError, setPreferenceError] = useState('');
@@ -82,34 +80,6 @@ export default function SettingsScreen() {
     const options = [5, 10, 25, 50];
     const next = options[(options.indexOf(discovery.discoveryRadiusKm) + 1) % options.length];
     void loadPreferences({ discoveryRadiusKm: next });
-  };
-
-  useEffect(() => {
-    getTwoFactorStatus().then((res) => {
-      if (res.success) setTwoFactorEnabled(Boolean(res.twoFactorEnabled));
-    });
-  }, []);
-
-  const handleToggle2FA = async (enable: boolean) => {
-    try {
-      if (enable) {
-        const res = await enableTwoFactor();
-        if (res.success) {
-          setTwoFactorEnabled(true);
-          Alert.alert('Security', 'Two-step verification has been enabled.');
-        } else {
-          Alert.alert('Error', res.message || 'Could not enable two-step verification.');
-        }
-      } else {
-        const res = await disableTwoFactor();
-        if (res.success) {
-          setTwoFactorEnabled(false);
-          Alert.alert('Security', 'Two-step verification has been disabled.');
-        }
-      }
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to update two-step verification setting.');
-    }
   };
 
   const handleLogout = () => {
@@ -261,13 +231,6 @@ export default function SettingsScreen() {
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Privacy & Safety</Text>
 
-          <ToggleSettingRow
-            icon={<Lock size={18} color="#E8407F" strokeWidth={2.2} />}
-            title="Two-Step Verification"
-            subtitle={twoFactorEnabled ? 'Active (protected by phone OTP)' : 'Protect your account with phone OTP'}
-            value={twoFactorEnabled}
-            onValueChange={handleToggle2FA}
-          />
           <SettingRow
             icon={<Shield size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Safety Center"

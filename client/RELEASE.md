@@ -84,3 +84,11 @@ same internal build. The template debug signing is for internal testing
 only, not a Play Store release. Install it on a real Android device and
 test REST and Socket.IO over the configured HTTPS API before inviting
 beta testers.
+
+## Account security availability
+
+Email one-time codes remain the sign-in method. Phone-based two-step
+verification is not available and is not offered in Settings. The
+backend continues to reject legacy enrollment, verification, and disable
+requests without changing account state. Enrollment, recovery, and
+secure disabling must be implemented and tested before exposing 2FA.
