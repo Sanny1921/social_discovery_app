@@ -9,12 +9,17 @@ import Avatar from '../../components/ui/Avatar';
 import Button from '../../components/ui/Button';
 import { ArrowLeft, Send, Plus, MoreVertical, MapPin, Calendar, Clock, X } from 'lucide-react-native';
 import { connectSocket } from '../../services/socket';
-import { getStoredUsers, saveStoredUsers, Message, User } from '../../data/mockData';
+import { type Message } from '../../types';
+import { DEMO_MODE } from '../../config/demo';
+import type { Socket } from 'socket.io-client';
 import {
   fetchConversationMessages,
   saveMeetupInvite,
   fetchConversations,
-  blockMatchParticipant,
+  blockUser,
+  updateMeetupInvite,
+  type ChatMessage,
+  type MeetupInvite,
   endMatchSession,
 } from '../../services/chat';
 import { fetchDiscoveryFeed } from '../../services/matching';
@@ -28,305 +33,231 @@ export default function ChatRoomScreen() {
   useSafeHardwareBack(router, '/chats');
   const insets = useSafeAreaInsets();
   const { id, topic, matchId } = useLocalSearchParams();
-  const activeTopic = (topic as string) || 'Gaming';
-  const activeMatchId = (matchId as string) || '';
-
-  const [users, setUsers] = useState<User[]>(getStoredUsers());
-  const [recipient, setRecipient] = useState<User | null>(null);
+  const activeTopic = typeof topic === 'string' ? topic : 'Gaming';
+  const routeId = typeof id === 'string' ? id : '';
+  const initialMatchId = typeof matchId === 'string' ? matchId : '';
+  const activeMatch = useRef(initialMatchId);
+  const me = useRef('');
+  const peer = useRef('');
+  const mounted = useRef(true);
+  const [recipient, setRecipient] = useState<{ id: string; name: string; avatar?: string; verified?: boolean } | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputVal, setInputVal] = useState('');
-  const [currentUserId, setCurrentUserId] = useState<string>('');
-  
-  const socketRef = useRef<any>(null);
+  const [chatError, setChatError] = useState('');
+  const socketRef = useRef<Socket | null>(null);
   const flatListRef = useRef<FlatList>(null);
-
-  // Meetup modal states
+  const busySends = useRef(new Set<string>());
   const [meetModalVisible, setMeetModalVisible] = useState(false);
-  const [meetPlace, setMeetPlace] = useState('Third Wave Coffee');
-  const [meetDate, setMeetDate] = useState('Sat, 25 May');
-  const [meetTime, setMeetTime] = useState('5:00 PM');
-  const [meetNote, setMeetNote] = useState('Looking forward to it! ☕');
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [meetBusy, setMeetBusy] = useState(false);
+  const meetLocked = useRef(false);
+  const [meetPlace, setMeetPlace] = useState('');
+  const [meetDate, setMeetDate] = useState('');
+  const [meetTime, setMeetTime] = useState('');
+  const [meetNote, setMeetNote] = useState('');
+  const icebreakerText = `Hey! What do you enjoy most about ${activeTopic.toLowerCase()}?`;
 
-  const getIcebreaker = (t: string) => {
-    switch (t.toLowerCase()) {
-      case 'gaming':
-        return 'Hey! I see we both love gaming 🎮 What are you playing right now?';
-      case 'music':
-        return "Hey! I see we both love music 🎵 What's on your playlist right now?";
-      case 'travel':
-        return 'Hey! I see we are both into traveling ✈️ Where is your next destination?';
-      case 'sports':
-        return 'Hey! Fellow sports fan ⚽ Did you catch the recent match?';
-      default:
-        return `Hey! I noticed we both like ${t} ✨ How did you get into that?`;
+  const timeLabel = (date: string) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const mergeMessage = (incoming: Message) => {
+    if (!mounted.current) return;
+    setMessages((items) => {
+      const related = (item: Message) => item.id === incoming.id ||
+        (incoming.clientMessageId && item.clientMessageId === incoming.clientMessageId && item.sender === incoming.sender);
+      const existing = items.find(related);
+      if ((existing?.delivery === 'delivered' && incoming.delivery === 'sent') ||
+          (existing?.isInvite && existing.inviteDetails?.status !== 'pending' && incoming.inviteDetails?.status === 'pending')) {
+        return items;
+      }
+      return [...items.filter((item) => !related(item)), incoming]
+        .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    });
+  };
+  const showMessage = (message: ChatMessage) => {
+    const sentByMe = message.senderId === me.current;
+    mergeMessage({
+      id: message.id,
+      sender: sentByMe ? 'me' : 'them',
+      text: message.content,
+      time: timeLabel(message.createdAt),
+      createdAt: message.createdAt,
+      clientMessageId: message.clientMessageId,
+      delivery: sentByMe ? (message.deliveredAt ? 'delivered' : 'sent') : undefined,
+    });
+  };
+  const showMeetup = (invite: MeetupInvite) => mergeMessage({
+    id: invite.id, sender: invite.proposedBy === me.current ? 'me' : 'them', text: '',
+    time: timeLabel(invite.createdAt), createdAt: invite.createdAt, isInvite: true,
+    inviteDetails: {
+      place: invite.place, date: invite.date, time: invite.time, note: invite.note ?? '',
+      status: invite.status.toLowerCase() as NonNullable<Message['inviteDetails']>['status'],
+    },
+  });
+  const markReceived = (message: ChatMessage) => {
+    if (message.matchId && message.senderId !== me.current && !message.deliveredAt && socketRef.current?.connected) {
+      socketRef.current.emit('chat:received', { matchId: message.matchId, messageId: message.id });
     }
   };
 
-  const icebreakerText = getIcebreaker(activeTopic);
-
-  // Load recipient & current user profile
   useEffect(() => {
-    let isMounted = true;
-    const loadProfile = async () => {
+    mounted.current = true;
+    let cancelled = false;
+    let serviceSocket: Socket | null = null;
+    activeMatch.current = initialMatchId;
+    peer.current = '';
+    setMessages([]);
+    setRecipient(null);
+    setChatError('');
+    const refresh = async () => {
+      const target = activeMatch.current;
+      if (!target) return;
+      try {
+        const response = await fetchConversationMessages(target, 1, 100);
+        if (cancelled || activeMatch.current !== target) return;
+        if (!DEMO_MODE) {
+          setMessages((items) => items.filter((item) => item.delivery === 'pending' || item.delivery === 'failed' ||
+            response.messages.some((message) => message.id === item.id) ||
+            response.meetups.some((invite) => invite.id === item.id)));
+        }
+        response.messages.forEach((message) => { showMessage(message); markReceived(message); });
+        response.meetups.forEach(showMeetup);
+      } catch (error) {
+        if (!cancelled) setChatError(error instanceof Error ? error.message : 'Could not load messages.');
+      }
+    };
+    const onConnect = () => {
+      if (activeMatch.current) serviceSocket?.emit('chat:join', { matchId: activeMatch.current });
+      void refresh();
+    };
+    const onMessage = (message: ChatMessage) => {
+      if (!message.matchId || cancelled) return;
+      if (!activeMatch.current && peer.current && message.senderId === peer.current) activeMatch.current = message.matchId;
+      if (activeMatch.current !== message.matchId) return;
+      showMessage(message);
+      markReceived(message);
+    };
+    const onMeetup = (invite: MeetupInvite) => {
+      if (!cancelled && activeMatch.current === invite.matchId) showMeetup(invite);
+    };
+    const init = async () => {
       const cached = await getUserCache();
-      if (!isMounted) return;
-      if (cached?.id) {
-        setCurrentUserId(cached.id);
-      }
-
-      const matched = users.find((u) => u.id === id);
-      if (matched) {
-        setRecipient(matched);
-        setMessages(matched.messages);
+      if (cancelled) return;
+      me.current = cached?.id || '';
+      const conversations = await fetchConversations();
+      if (cancelled) return;
+      const existing = conversations.find((item) => item.id === initialMatchId || item.id === routeId || item.otherUser?.id === routeId);
+      if (existing?.otherUser) {
+        activeMatch.current = existing.matchId || existing.id;
+        peer.current = existing.otherUser.id;
+        setRecipient(existing.otherUser);
       } else {
-        const feed = await fetchDiscoveryFeed();
-        const found = feed.find((u) => u.id === id);
+        const found = (await fetchDiscoveryFeed(100)).find((user) => user.id === routeId);
+        if (cancelled) return;
         if (found) {
-          setRecipient(found);
-          setMessages(found.messages || []);
-        } else {
-          const convs = await fetchConversations();
-          const foundConv = convs.find((c) => c.otherUser?.id === id || c.id === id);
-          if (foundConv?.otherUser) {
-            const partner: User = {
-              id: foundConv.otherUser.id,
-              name: foundConv.otherUser.name || 'Vibe User',
-              age: 23,
-              bio: `Matched on ${activeTopic}!`,
-              avatar: foundConv.otherUser.avatar || '',
-              distance: 'Nearby',
-              location: 'Bangalore, India',
-              online: true,
-              vibes: [activeTopic],
-              likes: 0,
-              commentsCount: 0,
-              hasLiked: false,
-              verificationStatus: 'unverified',
-              verified: false,
-              messages: []
-            };
-            setRecipient(partner);
-          }
+          peer.current = found.id;
+          setRecipient({ id: found.id, name: found.name, avatar: found.avatar, verified: found.verificationStatus === 'verified' });
         }
       }
-    };
-    loadProfile();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [id, users, activeTopic]);
-
-  // Connect real Socket & fetch messages
-  useEffect(() => {
-    let isMounted = true;
-
-    const initChatRoom = async () => {
-      const cachedUser = await getUserCache();
-      const myId = cachedUser?.id || '';
-
-      if (activeMatchId) {
-        // 1. Fetch message history from REST API
-        const history = await fetchConversationMessages(activeMatchId);
-        if (isMounted && history.messages.length > 0) {
-          const formatted: Message[] = history.messages.map((m: any) => ({
-            id: m._id || m.id,
-            sender: m.senderId === myId ? 'me' : 'them',
-            text: m.content,
-            time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          }));
-          setMessages(formatted);
-        }
-      }
-
-      // 2. Connect Socket & join room
       const socket = await connectSocket();
-      if (socket && isMounted) {
-        socketRef.current = socket;
-
-        if (activeMatchId) {
-          socket.emit('chat:join', { matchId: activeMatchId });
-        }
-
-        socket.off('chat:receive_message');
-        socket.on('chat:receive_message', (data: any) => {
-          if (isMounted) {
-            const isSelf = data.senderId === myId || (currentUserId && data.senderId === currentUserId);
-            const newMsg: Message = {
-              id: data._id || data.id || `msg-${Date.now()}`,
-              sender: isSelf ? 'me' : 'them',
-              text: data.content,
-              time: new Date(data.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            };
-
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === newMsg.id || (m.text === newMsg.text && m.sender === newMsg.sender))) {
-                return prev;
-              }
-              const updated = [...prev, newMsg];
-              // Persist to stored users
-              setUsers((prevUsers) => {
-                const uList = prevUsers.map((u) => (u.id === id ? { ...u, messages: updated } : u));
-                saveStoredUsers(uList);
-                return uList;
-              });
-              return updated;
-            });
-          }
-        });
-      }
+      if (cancelled) return;
+      serviceSocket = socket;
+      socketRef.current = socket;
+      socket?.on('connect', onConnect);
+      socket?.on('chat:receive_message', onMessage);
+      socket?.on('chat:delivered', onMessage);
+      socket?.on('chat:meetup', onMeetup);
+      onConnect();
     };
-
-    initChatRoom();
-
+    void init().catch(() => { if (!cancelled) setChatError('Could not open this conversation. Please try again.'); });
     return () => {
-      isMounted = false;
-      if (socketRef.current) {
-        socketRef.current.off('chat:receive_message');
-      }
+      cancelled = true;
+      mounted.current = false;
+      serviceSocket?.off('connect', onConnect);
+      serviceSocket?.off('chat:receive_message', onMessage);
+      serviceSocket?.off('chat:delivered', onMessage);
+      serviceSocket?.off('chat:meetup', onMeetup);
+      if (socketRef.current === serviceSocket) socketRef.current = null;
     };
-  }, [activeMatchId, currentUserId, id]);
+  }, [initialMatchId, routeId]);
 
   useEffect(() => {
-    setTimeout(() => {
-      flatListRef.current?.scrollToEnd({ animated: true });
-    }, 150);
+    const timer = setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 150);
+    return () => clearTimeout(timer);
   }, [messages]);
 
-  const handleSendMessage = async (text: string) => {
-    if (!text.trim() || !id) return;
-
-    const trimmedText = text.trim();
-    const clientMessageId = `msg-${Date.now()}-${Math.random()}`;
-
-    // Optimistically update UI
-    const localMsg: Message = {
-      id: clientMessageId,
-      sender: 'me',
-      text: trimmedText,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    setMessages((prev) => {
-      const updated = [...prev, localMsg];
-      setUsers((prevUsers) => {
-        const uList = prevUsers.map((u) => (u.id === id ? { ...u, messages: updated } : u));
-        saveStoredUsers(uList);
-        return uList;
-      });
-      return updated;
-    });
-    setInputVal('');
-
-    // Emit chat:send_message socket event to backend
-    if (socketRef.current && socketRef.current.connected) {
-      socketRef.current.emit('chat:send_message', {
-        matchId: activeMatchId,
-        receiverId: id,
-        content: trimmedText,
-      });
+  const send = (item: Message) => {
+    const key = item.clientMessageId!;
+    if (busySends.current.has(key)) return;
+    setChatError('');
+    const socket = socketRef.current;
+    if (!socket?.connected) {
+      mergeMessage({ ...item, delivery: 'failed' });
+      return;
     }
+    busySends.current.add(key);
+    mergeMessage({ ...item, delivery: 'pending' });
+    socket.timeout(7500).emit('chat:send_message', {
+      matchId: activeMatch.current || undefined,
+      receiverId: peer.current,
+      content: item.text,
+      clientMessageId: key,
+    }, (failure: unknown, ack?: { success: boolean; data?: ChatMessage; message?: string }) => {
+      busySends.current.delete(key);
+      if (!mounted.current) return;
+      if (failure || !ack?.success || !ack.data) {
+        setMessages((items) => items.map((other) =>
+          other.clientMessageId === key && other.delivery === 'pending' ? { ...other, delivery: 'failed' } : other));
+        if (ack?.message) setChatError(ack.message);
+        return;
+      }
+      activeMatch.current = ack.data.matchId || activeMatch.current;
+      showMessage(ack.data);
+    });
+  };
+
+  const handleSendMessage = (text: string) => {
+    if (!text.trim() || !peer.current) return;
+    const id = 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    const now = new Date().toISOString();
+    setInputVal('');
+    const item: Message = { id, clientMessageId: id, sender: 'me', text: text.trim(), createdAt: now, time: timeLabel(now) };
+    if (DEMO_MODE) mergeMessage(item); else send(item);
   };
 
   const handleSendInvite = async () => {
-    setMeetModalVisible(false);
-    
-    await saveMeetupInvite(activeMatchId || 'me', (id as string) || 'partner', {
-      place: meetPlace,
-      date: meetDate,
-      time: meetTime,
-      note: meetNote,
-    });
-
-    const localInviteMsg: Message = {
-      id: `invite-${Date.now()}`,
-      sender: 'me',
-      text: `📍 Meetup Invite: ${meetPlace} on ${meetDate} at ${meetTime}`,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    if (meetLocked.current) return;
+    if (!activeMatch.current) { setChatError('Send a message before proposing a meetup.'); return; }
+    meetLocked.current = true;
+    setMeetBusy(true);
+    setChatError('');
+    try {
+      showMeetup(await saveMeetupInvite(activeMatch.current, { place: meetPlace, date: meetDate, time: meetTime, note: meetNote }));
+      setMeetModalVisible(false);
+      setMeetPlace(''); setMeetDate(''); setMeetTime(''); setMeetNote('');
+    } catch (error) { setChatError(error instanceof Error ? error.message : 'Could not send invitation.'); }
+    finally { meetLocked.current = false; setMeetBusy(false); }
+  };
+  const changeInvite = async (id: string, status: Exclude<MeetupInvite['status'], 'PENDING'>) => {
+    if (meetLocked.current || !activeMatch.current) return;
+    meetLocked.current = true;
+    setMeetBusy(true);
+    setChatError('');
+    try { showMeetup(await updateMeetupInvite(activeMatch.current, id, status)); }
+    catch (error) { setChatError(error instanceof Error ? error.message : 'Could not update invitation.'); }
+    finally { meetLocked.current = false; setMeetBusy(false); }
+  };
+  const confirmAction = (action: 'block' | 'end') => {
+    const label = action === 'block' ? 'Block user' : 'End chat';
+    const run = async () => {
+      try {
+        if (action === 'block' && peer.current) await blockUser(peer.current);
+        else if (action === 'end' && activeMatch.current) await endMatchSession(activeMatch.current);
+        router.replace('/chats');
+      } catch (error) { setChatError(error instanceof Error ? error.message : 'Could not update this conversation.'); }
     };
-
-    setMessages((prev) => [...prev, localInviteMsg]);
-  };
-
-  const handleAcceptInvite = (msgId: string) => {
-    const updated = messages.map((m) => {
-      if (m.id === msgId && m.inviteDetails) {
-        return {
-          ...m,
-          inviteDetails: {
-            ...m.inviteDetails,
-            status: 'accepted' as const,
-          },
-        };
-      }
-      return m;
-    });
-    setMessages(updated);
-
-    setUsers((prevUsers) => {
-      const updatedUsers = prevUsers.map((u) => {
-        if (u.id === id) {
-          return { ...u, messages: updated };
-        }
-        return u;
-      });
-      saveStoredUsers(updatedUsers);
-      return updatedUsers;
-    });
-  };
-
-  const handleDeclineInvite = (msgId: string) => {
-    const updated = messages.map((m) => {
-      if (m.id === msgId && m.inviteDetails) {
-        return {
-          ...m,
-          inviteDetails: {
-            ...m.inviteDetails,
-            status: 'declined' as const,
-          },
-        };
-      }
-      return m;
-    });
-    setMessages(updated);
-
-    setUsers((prevUsers) => {
-      const updatedUsers = prevUsers.map((u) => {
-        if (u.id === id) {
-          return { ...u, messages: updated };
-        }
-        return u;
-      });
-      saveStoredUsers(updatedUsers);
-      return updatedUsers;
-    });
-  };
-
-  const handleOpenMenu = () => {
-    const targetMatchId = activeMatchId || (id as string);
-    Alert.alert(recipient?.name || 'Chat Options', 'Choose an action:', [
-      {
-        text: 'Propose Meetup',
-        onPress: () => setMeetModalVisible(true),
-      },
-      {
-        text: 'End Chat',
-        onPress: async () => {
-          if (targetMatchId) await endMatchSession(targetMatchId);
-          router.replace('/chats');
-        },
-      },
-      {
-        text: 'Block User',
-        style: 'destructive',
-        onPress: async () => {
-          if (targetMatchId) await blockMatchParticipant(targetMatchId);
-          Alert.alert('Blocked', 'User has been blocked.');
-          router.replace('/chats');
-        },
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    setMenuVisible(false);
+    if (Platform.OS === 'web') { if (window.confirm(label + '?')) void run(); }
+    else Alert.alert(label, label + '?', [{ text: 'Cancel', style: 'cancel' },
+      { text: label, style: 'destructive', onPress: run }]);
   };
 
   const renderMessageBubble = ({ item }: { item: Message }) => {
@@ -356,11 +287,15 @@ export default function ChatRoomScreen() {
 
             {details.status === 'pending' ? (
               isMe ? (
-                <Text style={styles.statusPendingLabel}>Awaiting response</Text>
+                <View>
+                  <Text style={styles.statusPendingLabel}>Awaiting response</Text>
+                  <TouchableOpacity disabled={meetBusy} onPress={() => changeInvite(item.id, 'CANCELLED')}><Text>Cancel invitation</Text></TouchableOpacity>
+                </View>
               ) : (
                 <View style={styles.inviteActions}>
                   <TouchableOpacity
-                    onPress={() => handleAcceptInvite(item.id)}
+                    disabled={meetBusy}
+                    onPress={() => changeInvite(item.id, 'ACCEPTED')}
                     style={[styles.inviteActionBtn, styles.acceptBtn]}
                   >
                     <LinearGradient
@@ -372,7 +307,8 @@ export default function ChatRoomScreen() {
                     <Text style={styles.acceptText}>Accept</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={() => handleDeclineInvite(item.id)}
+                    disabled={meetBusy}
+                    onPress={() => changeInvite(item.id, 'DECLINED')}
                     style={[styles.inviteActionBtn, styles.declineBtn]}
                   >
                     <Text style={styles.declineText}>Decline</Text>
@@ -382,7 +318,7 @@ export default function ChatRoomScreen() {
             ) : (
               <View style={[styles.inviteStatusBadge, details.status === 'accepted' ? styles.statusAccepted : styles.statusDeclined]}>
                 <Text style={[styles.inviteStatusBadgeText, details.status === 'accepted' ? styles.statusAcceptedText : styles.statusDeclinedText]}>
-                  {details.status === 'accepted' ? '✓ Invitation Accepted' : '✗ Invitation Declined'}
+                  {details.status === 'accepted' ? '✓ Invitation Accepted' : details.status === 'cancelled' ? 'Invitation Cancelled' : '✗ Invitation Declined'}
                 </Text>
               </View>
             )}
@@ -411,8 +347,9 @@ export default function ChatRoomScreen() {
             {item.text}
           </Text>
           <Text style={[styles.timeText, isMe ? styles.myTimeText : styles.theirTimeText]}>
-            {item.time}
+            {item.time}{isMe && item.delivery ? ' · ' + item.delivery : ''}
           </Text>
+          {item.delivery === 'failed' ? <TouchableOpacity onPress={() => send(item)}><Text style={styles.myTimeText}>Retry send</Text></TouchableOpacity> : null}
         </View>
       </View>
     );
@@ -428,21 +365,18 @@ export default function ChatRoomScreen() {
         
         {recipient && (
           <View style={styles.headerInfo}>
-            <Avatar source={recipient.avatar} size={40} showOnlineStatus online={recipient.online} />
+            <Avatar source={recipient.avatar} size={40} />
             <View style={styles.headerNameWrapper}>
               <View style={styles.headerNameRow}>
-                <Text style={styles.headerName}>{recipient.name}{recipient.age ? `, ${recipient.age}` : ''}</Text>
-                {recipient.verificationStatus === 'verified' && <VerifiedBadge size={13} />}
+                <Text style={styles.headerName}>{recipient.name}</Text>
+                {recipient.verified && <VerifiedBadge size={13} />}
               </View>
-              <Text style={[styles.headerStatus, recipient.online && styles.headerStatusOnline]}>
-                {recipient.online ? '● Online' : 'Offline'}
-                {recipient.distance ? ` · ${recipient.distance} away` : ''}
-              </Text>
+
             </View>
           </View>
         )}
         
-        <TouchableOpacity onPress={handleOpenMenu} style={styles.menuBtn}>
+        <TouchableOpacity onPress={() => setMenuVisible(true)} style={styles.menuBtn}>
           <MoreVertical size={20} color={Colors.text} />
         </TouchableOpacity>
       </View>
@@ -482,10 +416,13 @@ export default function ChatRoomScreen() {
           </View>
         )}
 
+        {chatError ? <Text accessibilityRole="alert" style={{ paddingHorizontal: 18 }}>{chatError}</Text> : null}
+
         {/* Input area */}
         <View style={[styles.inputArea, { paddingBottom: Math.max(12, insets.bottom) }]}>
           <TouchableOpacity
-            onPress={() => setMeetModalVisible(true)}
+            onPress={() => { setChatError(''); setMeetModalVisible(true); }}
+            disabled={!recipient || DEMO_MODE}
             style={styles.plusBtn}
           >
             <Plus size={20} color={Colors.pink} strokeWidth={2.5} />
@@ -498,13 +435,14 @@ export default function ChatRoomScreen() {
               value={inputVal}
               onChangeText={setInputVal}
               style={styles.chatInput}
+              maxLength={2000}
               multiline
             />
           </View>
 
           <TouchableOpacity
             onPress={() => handleSendMessage(inputVal)}
-            disabled={!inputVal.trim()}
+            disabled={!inputVal.trim() || !recipient}
             style={[styles.sendBtn, !inputVal.trim() && styles.sendBtnDisabled]}
           >
             {!!inputVal.trim() && (
@@ -521,6 +459,17 @@ export default function ChatRoomScreen() {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+
+      <Modal transparent animationType="fade" visible={menuVisible} onRequestClose={() => setMenuVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Button title="Propose Meetup" disabled={DEMO_MODE || !recipient} onPress={() => { setMenuVisible(false); setChatError(''); setMeetModalVisible(true); }} />
+            <Button title="End Chat" disabled={DEMO_MODE} onPress={() => confirmAction('end')} />
+            <Button title="Block User" disabled={DEMO_MODE || !recipient} onPress={() => confirmAction('block')} />
+            <Button title="Cancel" onPress={() => setMenuVisible(false)} />
+          </View>
+        </View>
+      </Modal>
 
       {/* Plan Meetup Modal */}
       <Modal
@@ -546,6 +495,7 @@ export default function ChatRoomScreen() {
                   <MapPin size={18} color={Colors.pink} />
                   <TextInput
                     value={meetPlace}
+                    placeholder="Public meeting place"
                     onChangeText={setMeetPlace}
                     style={styles.formInput}
                   />
@@ -559,6 +509,7 @@ export default function ChatRoomScreen() {
                   <Calendar size={18} color={Colors.pink} />
                   <TextInput
                     value={meetDate}
+                    placeholder="YYYY-MM-DD"
                     onChangeText={setMeetDate}
                     style={styles.formInput}
                   />
@@ -572,6 +523,7 @@ export default function ChatRoomScreen() {
                   <Clock size={18} color={Colors.pink} />
                   <TextInput
                     value={meetTime}
+                    placeholder="HH:MM (24-hour local time)"
                     onChangeText={setMeetTime}
                     style={styles.formInput}
                   />
@@ -593,8 +545,11 @@ export default function ChatRoomScreen() {
               </View>
             </ScrollView>
 
+            {chatError ? <Text accessibilityRole="alert">{chatError}</Text> : null}
             <Button
               onPress={handleSendInvite}
+              loading={meetBusy}
+              disabled={meetBusy}
               title="Send meetup invitation"
               style={styles.modalSubmitBtn}
             />

@@ -10,6 +10,7 @@ export interface ChatConversation {
     id: string;
     name: string;
     avatar?: string;
+    verified?: boolean;
   };
   lastMessage?: string | { content?: string; createdAt?: string };
   lastMessageTime?: string;
@@ -42,62 +43,15 @@ export const fetchConversations = async (): Promise<ChatConversation[]> => {
   return [];
 };
 
-export const fetchConversationMessages = async (matchId: string, page = 1, limit = 50) => {
-  if (DEMO_MODE) {
-    const partnerId = matchId.replace('demo-match-', '');
-    const partner = DEMO_USERS[Math.max(0, parseInt(partnerId, 10) - 1) || 0] || DEMO_USERS[0];
-    return { messages: demoApiMessages(partner.id) };
-  }
-  try {
-    const token = await getAccessToken();
-    if (token) {
-      const res = await fetch(`${API_BASE_URL}/matches/${matchId}/messages?page=${page}&limit=${limit}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      const data = await res.json();
-      if (data.success) {
-        return { messages: data.data || [] };
-      }
-    }
-  } catch (error) {
-    console.error('[ChatService] fetchConversationMessages error:', error);
-  }
-  return { messages: [] };
-};
-
-export const endMatchSession = async (matchId: string) => {
-  try {
-    const token = await getAccessToken();
-    const res = await fetch(`${API_BASE_URL}/matches/${matchId}/end`, {
-      method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    return await res.json();
-  } catch (error) {
-    console.error('[ChatService] endMatchSession error:', error);
-    return { success: false };
-  }
-};
-
-export const blockMatchParticipant = async (matchId: string) => {
-  try {
-    const token = await getAccessToken();
-    const res = await fetch(`${API_BASE_URL}/matches/${matchId}/block`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    return await res.json();
-  } catch (error) {
-    console.error('[ChatService] blockMatchParticipant error:', error);
-    return { success: false };
-  }
-};
+export interface ChatMessage {
+  id: string;
+  matchId?: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+  clientMessageId?: string;
+  deliveredAt?: string;
+}
 
 export interface MeetupInviteDetails {
   place: string;
@@ -106,25 +60,46 @@ export interface MeetupInviteDetails {
   note?: string;
 }
 
-export const saveMeetupInvite = async (matchId: string, recipientId: string, invite: MeetupInviteDetails) => {
-  try {
-    const token = await getAccessToken();
-    if (!token) return { success: false };
-    const res = await fetch(`${API_BASE_URL}/matches/${matchId}/invite`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ recipientId, ...invite }),
-    });
-    return await res.json();
-  } catch (error) {
-    console.error('[ChatService] saveMeetupInvite error:', error);
-    return { success: false };
+export interface MeetupInvite extends MeetupInviteDetails {
+  id: string;
+  matchId: string;
+  proposedBy: string;
+  recipientId: string;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED';
+  createdAt: string;
+}
+
+async function chatRequest(method: string, path: string, body?: unknown) {
+  const token = await getAccessToken();
+  if (!token) throw new Error('Sign in again to open this conversation.');
+  const response = await fetch(`${API_BASE_URL}/matches/${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error(result.message || 'Could not update this conversation.');
+  return result;
+}
+
+export const fetchConversationMessages = async (matchId: string, page = 1, limit = 50):
+  Promise<{ messages: ChatMessage[]; meetups: MeetupInvite[] }> => {
+  if (DEMO_MODE) {
+    const partnerId = matchId.replace('demo-match-', '');
+    const partner = DEMO_USERS[Math.max(0, parseInt(partnerId, 10) - 1) || 0] || DEMO_USERS[0];
+    return { messages: demoApiMessages(partner.id), meetups: [] };
   }
+  const result = await chatRequest('GET', `${encodeURIComponent(matchId)}/messages?page=${page}&limit=${limit}`);
+  return { messages: Array.isArray(result.data) ? result.data : [], meetups: Array.isArray(result.meetups) ? result.meetups : [] };
 };
 
+export const endMatchSession = (matchId: string) => chatRequest('PATCH', `${encodeURIComponent(matchId)}/end`);
+
+export const saveMeetupInvite = async (matchId: string, invite: MeetupInviteDetails): Promise<MeetupInvite> =>
+  (await chatRequest('POST', `${encodeURIComponent(matchId)}/invite`, invite)).data;
+export const updateMeetupInvite = async (matchId: string, proposalId: string, status: Exclude<MeetupInvite['status'], 'PENDING'>):
+  Promise<MeetupInvite> =>
+  (await chatRequest('PATCH', `${encodeURIComponent(matchId)}/invite/${encodeURIComponent(proposalId)}`, { status })).data;
 
 export interface BlockedUser { id: string; name: string }
 

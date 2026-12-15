@@ -4,6 +4,7 @@ import { getAccessToken, clearAuthStorage } from '../utils/storage';
 import { getSocketBaseUrl } from '../config/api';
 
 let socketInstance: Socket | null = null;
+let socketToken: string | null = null;
 
 export const connectSocket = async (): Promise<Socket | null> => {
   if (DEMO_MODE) {
@@ -12,8 +13,10 @@ export const connectSocket = async (): Promise<Socket | null> => {
   try {
     const token = await getAccessToken();
     if (!token || token === 'mock-otp-token') {
+      disconnectSocket();
       return null;
     }
+    if (socketToken !== token) disconnectSocket();
 
     if (socketInstance) {
       if (socketInstance.connected) {
@@ -25,7 +28,9 @@ export const connectSocket = async (): Promise<Socket | null> => {
 
     const socketUrl = getSocketBaseUrl();
 
-    socketInstance = io(socketUrl, {
+    if (!socketUrl) return null;
+    socketToken = token;
+    const next = io(socketUrl, {
       auth: { token },
       transports: ['polling', 'websocket'],
       autoConnect: true,
@@ -35,22 +40,13 @@ export const connectSocket = async (): Promise<Socket | null> => {
       timeout: 10000,
     });
 
-    socketInstance.on('connect', () => {
-      console.log('[Socket] Connected to server successfully:', socketInstance?.id);
-    });
-
-    socketInstance.on('connect_error', async (err) => {
-      console.warn('[Socket] Connection status:', err.message);
-      if (
-        err.message.includes('token') ||
-        err.message.includes('Invalid') ||
-        err.message.includes('Authentication')
-      ) {
-        await clearAuthStorage();
-        if (socketInstance) {
-          socketInstance.disconnect();
-          socketInstance = null;
-        }
+    socketInstance = next;
+    next.on('connect_error', (err) => {
+      if (socketInstance === next && err.data?.code === 401) {
+        disconnectSocket();
+        void getAccessToken().then((current) => {
+          if (current === token) return clearAuthStorage();
+        });
       }
     });
 
@@ -66,6 +62,7 @@ export const getSocket = (): Socket | null => {
 };
 
 export const disconnectSocket = (): void => {
+  socketToken = null;
   if (socketInstance) {
     socketInstance.disconnect();
     socketInstance = null;

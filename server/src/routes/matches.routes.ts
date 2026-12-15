@@ -29,6 +29,7 @@ router.get('/', (req: AuthenticatedRequest, res: Response) => {
       otherUser: {
         id: otherId,
         name: otherUser?.name || 'VibeMatch User',
+        verified: otherUser?.isVerified === true,
         avatar: otherUser?.photos[0] || otherUser?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&h=400&q=80',
       },
       lastMessage: lastMsg ? lastMsg.content : `Connected via Talk Now (${m.topic})`,

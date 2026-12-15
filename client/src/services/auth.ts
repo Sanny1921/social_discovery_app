@@ -1,3 +1,4 @@
+import { disconnectSocket } from './socket';
 import { API_BASE_URL, getApiBaseUrl } from '../config/api';
 import { DEMO_MODE, DEMO_TOKEN } from '../config/demo';
 import { DEMO_AUTH_USER } from '../data/demoData';
@@ -346,6 +347,7 @@ export const fetchCurrentUser = async (): Promise<AuthUser | null> => {
 };
 
 export const logoutUser = async () => {
+  disconnectSocket();
   try {
     await clearAuthStorage();
   } catch (e) {
