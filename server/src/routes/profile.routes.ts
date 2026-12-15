@@ -2,7 +2,10 @@ import { Router, Response } from 'express';
 import { db } from '../db/store.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
+import profilePhotoRoutes from './profilePhotos.routes.js';
+
 const router = Router();
+router.use('/photos', profilePhotoRoutes);
 
 router.get('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
@@ -20,7 +23,7 @@ router.get('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
 router.put('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
 
-  const { name, dateOfBirth, gender, bio, occupation, education, relationshipGoal, avatar, photos } = req.body;
+  const { name, dateOfBirth, gender, bio, occupation, education, relationshipGoal } = req.body;
   const updated = db.updateUser(req.user.id, {
     ...(name && { name: name.trim() }),
     ...(dateOfBirth && { dateOfBirth }),
@@ -29,27 +32,12 @@ router.put('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
     ...(occupation !== undefined && { occupation }),
     ...(education !== undefined && { education }),
     ...(relationshipGoal !== undefined && { relationshipGoal }),
-    ...(avatar && { avatar }),
-    ...(Array.isArray(photos) && { photos }),
   });
 
   if (!updated) return res.status(404).json({ success: false, message: 'User not found' });
 
   const { passwordHash, ...safe } = updated;
   return res.json({ success: true, data: safe });
-});
-
-router.put('/photos', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
-  if (!req.user) return res.status(401).json({ success: false });
-  const { photos } = req.body;
-
-  if (!Array.isArray(photos)) {
-    return res.status(400).json({ success: false, message: 'Photos must be an array' });
-  }
-
-  db.setUserPhotos(req.user.id, photos);
-  const updated = db.findUserById(req.user.id);
-  return res.json({ success: true, data: updated?.photos || [] });
 });
 
 router.put('/location', authMiddleware, (req: AuthenticatedRequest, res: Response) => {

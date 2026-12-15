@@ -1,3 +1,4 @@
+import { uploadProfilePhotos, type ProfilePhotoInput } from './profilePhotos';
 import { API_BASE_URL } from '../config/api';
 import { DEMO_MODE } from '../config/demo';
 import { DEMO_PROFILE } from '../data/demoData';
@@ -135,38 +136,24 @@ export const updateBasicProfile = async (profileData: {
   return true;
 };
 
-export const saveUserPhotos = async (photoUrls: string[]): Promise<boolean> => {
+export const saveUserPhotos = async (photos: ProfilePhotoInput[], progress?: (fraction: number) => void): Promise<string[]> => {
+  const saved = await uploadProfilePhotos(photos, progress);
+  const cached = (await getUserCache()) || {};
+  const merged = {
+    ...cached,
+    avatar: saved[0] || '',
+    profilePhotos: saved,
+    photos: saved,
+    talkNowAvailable: saved.length >= 2,
+  };
   try {
-    const token = await getAccessToken();
-    if (token) {
-      const res = await fetch(`${API_BASE_URL}/profile/photos`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ photos: photoUrls }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        const cached = (await getUserCache()) || {};
-        const primaryAvatar = photoUrls[0] || cached.avatar;
-        const merged = {
-          ...cached,
-          avatar: primaryAvatar,
-          profilePhotos: photoUrls,
-          talkNowAvailable: photoUrls.length >= 2,
-        };
-        await saveUserCache(merged);
-        updateActiveUser(merged);
-        return true;
-      }
-    }
-  } catch (err) {
-    console.warn('[UsersService] saveUserPhotos network error:', err);
+    await saveUserCache(merged);
+    updateActiveUser(merged);
+  } catch {
+    // The server committed the upload; transient local storage failure does
+    // not turn a successful replacement into an ambiguous retry.
   }
-
-  return true;
+  return saved;
 };
 
 export const saveUserInterests = async (interests: string[]): Promise<boolean> => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Image, StyleSheet, ViewStyle } from 'react-native';
+import ProfileImage from './ProfileImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Gradients } from '../../constants/theme';
 
@@ -65,7 +66,9 @@ export default function Avatar({
 
   return (
     <View style={[styles.container, containerStyle, style]}>
-      {hasImage ? (
+      {isUriString ? (
+        <ProfileImage uri={avatarUri} style={imageStyle} resizeMode="cover" />
+      ) : hasImage ? (
         <Image
           source={imageSource}
           style={imageStyle}

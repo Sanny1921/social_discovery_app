@@ -1,3 +1,4 @@
+import { isProfilePhotoRef } from './profilePhotoRefs.js';
 import { v4 as uuidv4 } from 'uuid';
 import crypto from 'crypto';
 import { ENV } from '../config/env.js';
@@ -294,7 +295,7 @@ class DatabaseStore {
       sqlite
         .prepare('SELECT url FROM profile_photos WHERE user_id = ? ORDER BY display_order ASC')
         .all(row.id) as any[]
-    ).map((p) => p.url);
+    ).map((p) => p.url).filter(isProfilePhotoRef);
 
     const interests = (
       sqlite.prepare('SELECT interest FROM user_interests WHERE user_id = ?').all(row.id) as any[]
@@ -318,7 +319,7 @@ class DatabaseStore {
       occupation: row.occupation,
       education: row.education,
       relationshipGoal: row.relationship_goal,
-      avatar: row.avatar || (photos.length > 0 ? photos[0] : ''),
+      avatar: photos[0] || (isProfilePhotoRef(row.avatar) ? row.avatar : ''),
       photos,
       interests,
       intents,

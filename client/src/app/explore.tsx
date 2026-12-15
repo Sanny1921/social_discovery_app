@@ -1,3 +1,4 @@
+import ProfileImage from '../components/ui/ProfileImage';
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator, RefreshControl, Dimensions, Modal, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -223,7 +224,7 @@ export default function DiscoverScreen() {
                 >
                   <View style={styles.cardImageContainer}>
                     {displayPhoto ? (
-                      <Image source={{ uri: displayPhoto }} style={styles.cardImage} resizeMode="cover" />
+                      <ProfileImage uri={displayPhoto} style={styles.cardImage} resizeMode="cover" />
                     ) : (
                       <LinearGradient
                         colors={Gradients.avatar}
@@ -353,7 +354,7 @@ export default function DiscoverScreen() {
                   ? selectedUser.profilePhotos
                   : [selectedUser.avatar]
                 ).map((photoUrl, idx) => (
-                  <Image key={idx} source={{ uri: photoUrl }} style={styles.galleryImage} resizeMode="cover" />
+                  <ProfileImage key={idx} uri={photoUrl} style={styles.galleryImage} resizeMode="cover" />
                 ))}
               </ScrollView>
 

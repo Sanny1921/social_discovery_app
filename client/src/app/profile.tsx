@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Switch, TouchableOpacity, Image, Modal, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Switch, TouchableOpacity, Platform, Modal, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, TextInput } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
@@ -7,6 +7,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Gradients } from '../constants/theme';
 import BottomNavBar from '../components/ui/BottomNavBar';
+import ProfileImage from '../components/ui/ProfileImage';
+import type { ProfilePhotoInput } from '../services/profilePhotos';
 import Avatar from '../components/ui/Avatar';
 import { Settings, Camera, Plus, Edit2, LogOut, Check, X, Image as ImageIcon } from 'lucide-react-native';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
@@ -25,6 +27,11 @@ export default function ProfileScreen() {
   const [isAvailable, setIsAvailable] = useState(true);
   const [profileAvatar, setProfileAvatar] = useState('');
   const [chosenPhotos, setChosenPhotos] = useState<string[]>([]);
+  const [photoError, setPhotoError] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState(0);
+  const lastPhoto = React.useRef<ProfilePhotoInput | null>(null);
+  const photoWriteInFlight = React.useRef(false);
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const [bioModalVisible, setBioModalVisible] = useState(false);
   const [bioInput, setBioInput] = useState('');
@@ -56,39 +63,46 @@ export default function ProfileScreen() {
     };
   }, []);
 
-  const handlePickPhotoFromGallery = async () => {
+  const handleSelectPhoto = async (photo: ProfilePhotoInput) => {
+    if (photoWriteInFlight.current) return;
+    photoWriteInFlight.current = true;
+    lastPhoto.current = photo;
+    setUploadingPhoto(true);
+    setPhotoProgress(0);
+    setPhotoError('');
     try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Camera roll access needed.');
-        return;
+      const updated: ProfilePhotoInput[] = [photo, ...chosenPhotos.filter((old) => old !== photo)].slice(0, 4);
+      const saved = await saveUserPhotos(updated, setPhotoProgress);
+      setProfileAvatar(saved[0] || '');
+      setChosenPhotos(saved);
+      lastPhoto.current = null;
+      setPhotoModalVisible(false);
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Could not save the photo. Try again.');
+    } finally {
+      photoWriteInFlight.current = false;
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handlePickPhotoFromGallery = async () => {
+    if (photoWriteInFlight.current) return;
+    setPhotoError('');
+    try {
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) { setPhotoError('Allow access to choose a profile photo.'); return; }
       }
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.8,
       });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const uri = result.assets[0].uri;
-        handleSelectPhoto(uri);
-      }
-    } catch (e) {
-      console.error(e);
+      if (!result.canceled && result.assets[0]) await handleSelectPhoto(result.assets[0]);
+    } catch {
+      setPhotoError('Could not open your photo library. Try again.');
     }
-  };
-
-  const handleSelectPhoto = async (photoUrl: string) => {
-    setProfileAvatar(photoUrl);
-    let updatedList = [...chosenPhotos];
-    if (!updatedList.includes(photoUrl)) {
-      updatedList = [photoUrl, ...updatedList];
-      setChosenPhotos(updatedList);
-    }
-
-    await saveUserPhotos(updatedList);
-    setPhotoModalVisible(false);
   };
 
   const handleLogout = async () => {
@@ -246,7 +260,14 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity onPress={handlePickPhotoFromGallery} style={styles.galleryButton} activeOpacity={0.8}>
+            {photoError ? <Text accessibilityRole="alert" style={{ color: Colors.darkPink }}>{photoError}</Text> : null}
+            {uploadingPhoto ? <Text accessibilityLiveRegion="polite">{photoProgress < 1 ? `Uploading photo… ${Math.round(photoProgress * 100)}%` : 'Saving photo…'}</Text> : null}
+            {photoError && lastPhoto.current && !uploadingPhoto ? (
+              <TouchableOpacity onPress={() => { if (lastPhoto.current) void handleSelectPhoto(lastPhoto.current); }}>
+                <Text style={{ color: Colors.darkPink, fontWeight: '700' }}>Retry upload</Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity onPress={handlePickPhotoFromGallery} disabled={uploadingPhoto} style={styles.galleryButton} activeOpacity={0.8}>
               <ImageIcon size={20} color={Colors.pink} style={{ marginRight: 8 }} />
               <Text style={styles.galleryButtonText}>Upload from Phone Gallery</Text>
             </TouchableOpacity>
@@ -257,7 +278,7 @@ export default function ProfileScreen() {
                 <View style={styles.avatarsGrid}>
                   {AVATAR_OPTIONS.map((uri, idx) => (
                     <TouchableOpacity key={idx} onPress={() => handleSelectPhoto(uri)} style={styles.avatarThumbnailWrapper}>
-                      <Image source={{ uri }} style={styles.avatarThumbnail} />
+                      <ProfileImage uri={uri} style={styles.avatarThumbnail} />
                       {profileAvatar === uri && (
                         <View style={styles.activeCheckBadge}>
                           <Check size={14} color={Colors.white} />

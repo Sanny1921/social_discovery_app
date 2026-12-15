@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, Pressable, Image, Alert, ScrollView, Dimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, StyleSheet, Pressable, Platform, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/ui/AppText';
 import { useRouter } from 'expo-router';
@@ -9,72 +9,88 @@ import { Colors } from '../../constants/theme';
 import Button from '../../components/ui/Button';
 import OnboardingHeader from '../../components/onboarding/OnboardingHeader';
 import { useOnboarding } from '../../context/OnboardingContext';
+import ProfileImage from '../../components/ui/ProfileImage';
+import { getUserCache } from '../../utils/storage';
+import { profilePhotoPreview, type ProfilePhotoInput } from '../../services/profilePhotos';
 import { saveUserPhotos } from '../../services/users';
 
 export default function PhotosScreen() {
   const router = useRouter();
   const onboarding = useOnboarding();
-  const [images, setImages] = useState<(string | null)[]>([null, null, null, null]);
-  const [, setLoading] = useState(false);
+  const [images, setImages] = useState<(ProfilePhotoInput | null)[]>([null, null, null, null]);
+  const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState('');
+  const submitting = useRef(false);
 
-  const addedCount = images.filter((img) => img !== null).length;
+  useEffect(() => {
+    let active = true;
+    getUserCache().then((cached) => {
+      const previous = cached?.profilePhotos || cached?.photos;
+      if (!active || !Array.isArray(previous)) return;
+      const usable = previous.filter((ref: unknown) => typeof ref === 'string' && /^(https:\/\/|\/api\/profile\/photos\/)/.test(ref)).slice(0, 4);
+      if (usable.length) setImages((current) => current.some(Boolean) ? current : [...usable, ...Array(4 - usable.length).fill(null)]);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const addedCount = images.filter(Boolean).length;
   const isValid = addedCount >= 2;
 
   const handleSelectImage = async (index: number) => {
-    // Request permission first
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission Denied', 'We need camera roll access to upload photos.');
-      return;
-    }
-
+    if (submitting.current) return;
+    setError('');
     try {
+      // On web launch inside the press gesture so browsers don't block the picker.
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) { setError('Allow photo library access to choose profile photos.'); return; }
+      }
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [3, 4],
         quality: 0.8,
       });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const uri = result.assets[0].uri;
-        const newImages = [...images];
-        newImages[index] = uri;
-        setImages(newImages);
+      if (result.canceled) return;
+      const photo = result.assets[0];
+      if (photo.fileSize && photo.fileSize > 5 * 1024 * 1024) {
+        setError('Choose a photo under 5 MB.');
+        return;
       }
-    } catch (e) {
-      console.error(e);
-      Alert.alert('Error', 'An error occurred while picking an image.');
+      setImages((prev) => prev.map((current, position) => position === index ? photo : current));
+    } catch {
+      setError('Could not open your photo library. Try again.');
     }
   };
 
   const handleRemoveImage = (index: number) => {
-    const newImages = [...images];
-    newImages[index] = null;
-    
-    // Shift remaining images forward so there are no empty gaps
-    const filtered = newImages.filter((img) => img !== null);
-    const padded = [...filtered, ...Array(4 - filtered.length).fill(null)];
-    setImages(padded);
+    if (submitting.current) return;
+    setError('');
+    setImages((previous) => {
+      const filtered = previous.filter((image, position) => image !== null && position !== index);
+      return [...filtered, ...Array(4 - filtered.length).fill(null)];
+    });
   };
 
   const handleContinue = async () => {
-    if (!isValid) return;
+    if (!isValid || submitting.current) return;
+    submitting.current = true;
     setLoading(true);
+    setProgress(0);
+    setError('');
     try {
-      const validPhotos = images.filter((img): img is string => img !== null);
-      onboarding.setPhotos(validPhotos);
-      await saveUserPhotos(validPhotos);
+      const selected = images.filter((image): image is ProfilePhotoInput => image !== null);
+      const saved = await saveUserPhotos(selected, setProgress);
+      onboarding.setPhotos(saved);
       router.push('/onboarding/interests');
-    } catch (e) {
-      console.error(e);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save photos. Try again.');
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
-
-  const slotWidth = Math.floor((Math.min(Dimensions.get('window').width, 480) - 48 - 14) / 2); // (Screen width - horizontal paddings - gap) / 2
-  const slotHeight = slotWidth * 1.0;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -116,7 +132,7 @@ export default function PhotosScreen() {
               >
                 {imageUri ? (
                   <View style={styles.imageWrapper}>
-                    <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
+                    <ProfileImage uri={profilePhotoPreview(imageUri)} style={styles.image} resizeMode="cover" />
                     {isMain && (
                       <View style={styles.mainBadge}>
                         <Text style={styles.mainBadgeText}>Main</Text>
@@ -153,14 +169,17 @@ export default function PhotosScreen() {
         {/* Photo tip */}
         <View style={styles.tipsCard}>
           <Text style={styles.tipText}>
-            Tip: good light, no sunglasses. You will verify with a quick selfie next.
+            Tip: choose well-lit photos. You can change them later in your profile.
           </Text>
         </View>
 
+        {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null}
+        {loading ? <Text accessibilityLiveRegion="polite" style={styles.progressText}>{progress < 1 ? `Uploading photos… ${Math.round(progress * 100)}%` : 'Saving photos…'}</Text> : null}
         <Button
           onPress={handleContinue}
           title="Continue"
-          disabled={!isValid}
+          disabled={!isValid || loading}
+          loading={loading}
           style={styles.submitBtn}
         />
       </ScrollView>
@@ -287,6 +306,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
   },
+  errorText: { color: Colors.darkPink, marginBottom: 12 },
   submitBtn: {
     width: '100%',
   },
