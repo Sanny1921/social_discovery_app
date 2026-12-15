@@ -182,4 +182,14 @@ try {
   sqlite.exec('ALTER TABLE otps ADD COLUMN attempts INTEGER DEFAULT 0;');
 } catch {}
 
+
+
+for (const statement of [
+  'ALTER TABLE users ADD COLUMN profile_visible INTEGER NOT NULL DEFAULT 1',
+  'ALTER TABLE users ADD COLUMN discovery_radius_km INTEGER NOT NULL DEFAULT 5',
+  "ALTER TABLE user_locations ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'",
+]) {
+  try { sqlite.exec(statement); }
+  catch (error) { if (!(error instanceof Error) || !error.message.includes('duplicate column name')) throw error; }
+}
 migrateVerificationStatus(sqlite);

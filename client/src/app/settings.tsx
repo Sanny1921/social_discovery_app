@@ -5,6 +5,8 @@ import { Text } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import { getTwoFactorStatus, enableTwoFactor, disableTwoFactor, logoutUser } from '../services/auth';
 import { fetchBlockedUsers, unblockUser, type BlockedUser } from '../services/chat';
+import { getDiscoveryPreferences, clearDiscoveryLocation, type DiscoveryPreferences } from '../services/discoveryPreferences';
+import { getUserCache, saveUserCache } from '../utils/storage';
 import { safeBack, useSafeHardwareBack } from '../utils/navigation';
 import {
   ArrowLeft,
@@ -46,14 +48,40 @@ export default function SettingsScreen() {
   // App Preferences Toggle State
   const [soundHaptics, setSoundHaptics] = useState(true);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
-  const [distanceKm, setDistanceKm] = useState(5);
-  const [profileVisible, setProfileVisible] = useState(true);
+  const [discovery, setDiscovery] = useState<DiscoveryPreferences | null>(null);
+  const [preferenceBusy, setPreferenceBusy] = useState(false);
+  const [preferenceError, setPreferenceError] = useState('');
+  const loadPreferences = async (updates?: Partial<DiscoveryPreferences>) => {
+    setPreferenceBusy(true);
+    setPreferenceError('');
+    try { setDiscovery(await getDiscoveryPreferences(updates)); }
+    catch (error) { setPreferenceError(error instanceof Error ? error.message : 'Could not save settings. Try again.'); }
+    finally { setPreferenceBusy(false); }
+  };
+
+  useEffect(() => { void loadPreferences(); }, []);
+
+  const clearLocation = async () => {
+    if (preferenceBusy) return;
+    setPreferenceError('');
+    setPreferenceBusy(true);
+    try {
+      await clearDiscoveryLocation();
+      const cached = await getUserCache();
+      if (cached) await saveUserCache({ ...cached, location: null, locationCoordinates: null });
+      setPreferenceError('Location cleared. Set a new one before using nearby discovery.');
+    } catch (error) {
+      setPreferenceError(error instanceof Error ? error.message : 'Could not clear location.');
+    } finally { setPreferenceBusy(false); }
+  };
   const [dataSaver, setDataSaver] = useState(false);
 
   const cycleDistance = () => {
+    if (preferenceBusy) return;
+    if (!discovery) { void loadPreferences(); return; }
     const options = [5, 10, 25, 50];
-    const next = options[(options.indexOf(distanceKm) + 1) % options.length];
-    setDistanceKm(next);
+    const next = options[(options.indexOf(discovery.discoveryRadiusKm) + 1) % options.length];
+    void loadPreferences({ discoveryRadiusKm: next });
   };
 
   useEffect(() => {
@@ -198,9 +226,16 @@ export default function SettingsScreen() {
           <SettingRow
             icon={<MapPin size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Discovery Distance"
-            subtitle={`People within ${distanceKm} km (tap to change)`}
+            subtitle={discovery ? `People within ${discovery.discoveryRadiusKm} km (tap to change)` : 'Tap to load preferences'}
             onPress={cycleDistance}
           />
+          <SettingRow
+            icon={<MapPin size={18} color="#E8407F" strokeWidth={2.2} />}
+            title="Clear Saved Location"
+            subtitle="Remove the location used for nearby matching"
+            onPress={clearLocation}
+          />
+          {preferenceError ? <Text style={{ paddingHorizontal: 15, color: Colors.text }}>{preferenceError}</Text> : null}
           <SettingRow
             icon={<Target size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Matching Preferences"
@@ -253,13 +288,9 @@ export default function SettingsScreen() {
           <SettingRow
             icon={<Eye size={18} color="#E8407F" strokeWidth={2.2} />}
             title="Profile Visibility"
-            subtitle={profileVisible ? 'Visible in Discovery' : 'Hidden from Discovery'}
+            subtitle={discovery ? discovery.profileVisible ? 'Visible in Discovery' : 'Hidden from Discovery' : 'Tap to load preferences'}
             onPress={() => {
-              setProfileVisible((v) => !v);
-              Alert.alert(
-                'Profile Visibility',
-                !profileVisible ? 'Your profile is now visible in Discovery.' : 'Your profile is now hidden from Discovery.'
-              );
+              if (!preferenceBusy) void loadPreferences(discovery ? { profileVisible: !discovery.profileVisible } : undefined);
             }}
             isLast
           />

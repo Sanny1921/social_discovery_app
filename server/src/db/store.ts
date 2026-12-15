@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import crypto from 'crypto';
 import { ENV } from '../config/env.js';
 import { sqlite } from './sqlite.js';
+import { getAge, isAdult } from '../services/eligibility.js';
+import { DEFAULT_RADIUS, distanceKm, freshCoordinates, type LocationSource } from '../services/geo.js';
 import { supabase, isSupabaseConfigured } from './supabase.js';
 
 function hashOtpCode(target: string, otp: string): string {
@@ -32,10 +34,13 @@ export interface User {
   phoneVerified?: boolean;
   twoFactorEnabled?: boolean;
   accountStatus: 'active' | 'suspended' | 'deleted';
+  profileVisible?: boolean;
+  discoveryRadiusKm?: number;
   location?: {
     name: string;
     latitude?: number;
     longitude?: number;
+    source?: LocationSource;
     updatedAt: string;
   } | null;
   createdAt: string;
@@ -328,11 +333,14 @@ class DatabaseStore {
       phoneVerified: Boolean(row.phone_verified),
       twoFactorEnabled: Boolean(row.two_factor_enabled),
       accountStatus: row.account_status,
+      profileVisible: Boolean(row.profile_visible),
+      discoveryRadiusKm: row.discovery_radius_km,
       location: loc
         ? {
             name: loc.name,
             latitude: loc.latitude,
             longitude: loc.longitude,
+            source: loc.source,
             updatedAt: loc.updated_at,
           }
         : null,
@@ -455,16 +463,26 @@ class DatabaseStore {
     });
   }
 
-  public setUserLocation(userId: string, name: string, lat?: number, lng?: number) {
-    const now = new Date().toISOString();
+  public setUserLocation(userId: string, name: string, lat?: number, lng?: number, source: LocationSource = 'manual') {
+    sqlite.prepare('INSERT INTO user_locations (user_id, name, latitude, longitude, updated_at, source) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name, latitude=excluded.latitude, longitude=excluded.longitude, updated_at=excluded.updated_at, source=excluded.source')
+      .run(userId, name, lat ?? null, lng ?? null, new Date().toISOString(), source);
+    this.cancelTalkNowSession(userId);
+  }
+
+  public clearUserLocation(userId: string) {
     sqlite.prepare('DELETE FROM user_locations WHERE user_id = ?').run(userId);
-    sqlite
-      .prepare('INSERT INTO user_locations (user_id, name, latitude, longitude, updated_at) VALUES (?, ?, ?, ?, ?)')
-      .run(userId, name, lat || null, lng || null, now);
+    this.cancelTalkNowSession(userId);
+  }
+
+  public setDiscoveryPreferences(userId: string, profileVisible?: boolean, radius?: number) {
+    sqlite.prepare('UPDATE users SET profile_visible=COALESCE(?, profile_visible), discovery_radius_km=COALESCE(?, discovery_radius_km) WHERE id=?')
+      .run(profileVisible === undefined ? null : Number(profileVisible), radius ?? null, userId);
+    if (profileVisible === false) this.cancelTalkNowSession(userId);
+    return this.findUserById(userId);
   }
 
   public getAllActiveUsers(excludeId?: string): User[] {
-    let query = "SELECT id FROM users WHERE account_status = 'active'";
+    let query = "SELECT id FROM users WHERE account_status = 'active' AND profile_visible = 1";
     const params: any[] = [];
     if (excludeId) {
       query += ` AND id != ? AND id NOT IN (
@@ -475,7 +493,7 @@ class DatabaseStore {
       params.push(excludeId, excludeId, excludeId);
     }
     const rows = sqlite.prepare(query).all(...params) as any[];
-    return rows.map((r) => this.findUserById(r.id)!).filter(Boolean);
+    return rows.map((r) => this.findUserById(r.id)!).filter((u) => u && isAdult(u.dateOfBirth));
   }
 
   public createTalkNowSession(session: TalkNowSession): TalkNowSession {
@@ -493,8 +511,8 @@ class DatabaseStore {
         session.userId,
         session.topic,
         session.status,
-        session.latitude || null,
-        session.longitude || null,
+        session.latitude ?? null,
+        session.longitude ?? null,
         session.startedAt,
         session.expiresAt
       );
@@ -518,10 +536,10 @@ class DatabaseStore {
     const row = sqlite
       .prepare(`
       SELECT * FROM talk_now_sessions
-      WHERE user_id = ? AND status = 'searching' AND expires_at > datetime('now')
+      WHERE user_id = ? AND status = 'searching' AND expires_at > ?
       ORDER BY started_at DESC LIMIT 1
     `)
-      .get(userId) as any;
+      .get(userId, new Date().toISOString()) as any;
 
     if (!row) return undefined;
     return {
@@ -544,7 +562,10 @@ class DatabaseStore {
     return info.changes > 0;
   }
 
-  public findTalkNowMatch(userId: string, topic: string): { candidate: User; candidateSessionId?: string } | null {
+  public findTalkNowMatch(userId: string, topic: string): { candidate: User; candidateSessionId: string; distance: number } | null {
+    const user = this.findUserById(userId);
+    const origin = freshCoordinates(user?.location);
+    if (!user || !origin || !user.profileVisible || !isAdult(user.dateOfBirth)) return null;
     const now = new Date().toISOString();
     const normalizedTopic = topic.toLowerCase();
 
@@ -556,6 +577,7 @@ class DatabaseStore {
         AND s.status = 'searching'
         AND s.expires_at > ?
         AND u.account_status = 'active'
+        AND u.profile_visible = 1
         AND s.user_id NOT IN (
           SELECT blocked_id FROM blocks WHERE blocker_id = ?
           UNION
@@ -569,7 +591,12 @@ class DatabaseStore {
       const sTopic = s.topic.toLowerCase();
       if (normalizedTopic === 'general' || sTopic === 'general' || sTopic === normalizedTopic) {
         const candidate = this.findUserById(s.user_id);
-        if (candidate) return { candidate, candidateSessionId: s.id };
+        const coordinates = freshCoordinates(candidate?.location);
+        if (!candidate || !coordinates || !isAdult(candidate.dateOfBirth)) continue;
+        const distance = distanceKm(origin, coordinates);
+        if (distance <= Math.min(user.discoveryRadiusKm ?? DEFAULT_RADIUS, candidate.discoveryRadiusKm ?? DEFAULT_RADIUS)) {
+          return { candidate, candidateSessionId: s.id, distance };
+        }
       }
     }
 
@@ -849,7 +876,7 @@ class DatabaseStore {
         user: {
           id: r.user_id,
           name: r.name,
-          age: calculateAge(r.date_of_birth),
+          age: getAge(r.date_of_birth) ?? 0,
           avatar: r.avatar,
           bio: r.bio,
           verificationStatus: r.verification_status,
@@ -881,7 +908,7 @@ class DatabaseStore {
       SELECT s.*, u.name, u.avatar, u.verification_status
       FROM stories s
       JOIN users u ON s.user_id = u.id
-      WHERE s.expires_at > datetime('now')
+      WHERE s.expires_at > ?
       ORDER BY s.created_at DESC
     `)
       .all() as any[];

@@ -103,7 +103,7 @@ export function initSocketIO(server: HTTPServer, corsOrigin: string) {
 
 export function notifyTalkMatch(
   userId: string,
-  matchData: { matchId: string; userId: string; topic: string; name?: string; avatar?: string }
+  matchData: { matchId: string; userId: string; topic: string; name?: string; avatar?: string; distance?: string; verified?: boolean }
 ) {
   if (db.getConversationPeer(matchData.matchId, userId) === matchData.userId) {
     notifyUser(userId, 'talk:matched', matchData);

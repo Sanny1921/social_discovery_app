@@ -22,6 +22,8 @@ export default function TalkNowScreen() {
     selectedTopicRef.current = selectedTopic;
   }, [selectedTopic]);
   const [loading, setLoading] = useState(false);
+  const [matchError, setMatchError] = useState('');
+  const [locationRequired, setLocationRequired] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
   const topics = [
@@ -46,6 +48,15 @@ export default function TalkNowScreen() {
   // Auto-authenticate & listen for socket match events
   useEffect(() => {
     let isSubscribed = true;
+    let boundSocket: Awaited<ReturnType<typeof connectSocket>> = null;
+    const onMatch = (matchData: { matchId: string; userId: string; topic?: string }) => {
+      if (!isSubscribed) return;
+      setIsSearching(false);
+      setLoading(false);
+      router.push({ pathname: '/match', params: {
+        matchId: matchData.matchId, userId: matchData.userId, topic: matchData.topic || selectedTopicRef.current,
+      } });
+    };
 
     const setupAuthAndSocket = async () => {
       try {
@@ -59,20 +70,8 @@ export default function TalkNowScreen() {
         const socket = await connectSocket();
 
         if (socket && isSubscribed) {
-          socket.off('talk:matched');
-          socket.on('talk:matched', (matchData: any) => {
-            console.log('[TalkNowScreen] Socket talk:matched received:', matchData);
-            setIsSearching(false);
-            setLoading(false);
-            router.push({
-              pathname: '/match',
-              params: {
-                matchId: matchData.matchId,
-                userId: matchData.userId,
-                topic: matchData.topic || selectedTopicRef.current
-              },
-            });
-          });
+          boundSocket = socket;
+          socket.on('talk:matched', onMatch);
         }
       } catch (err) {
         console.error('[TalkNowScreen] Error setting up socket:', err);
@@ -83,6 +82,7 @@ export default function TalkNowScreen() {
 
     return () => {
       isSubscribed = false;
+      boundSocket?.off('talk:matched', onMatch);
     };
   }, [router]);
 
@@ -125,45 +125,32 @@ export default function TalkNowScreen() {
   }, [pulse1, opacity1, pulse2, opacity2]);
 
   const handleStartTalk = async () => {
+    if (loading) return;
     setLoading(true);
+    setMatchError('');
+    setLocationRequired(false);
     try {
-      await ensureAuthenticated();
-      await connectSocket();
-
-      const res = await joinTalkNow(selectedTopic, 25.5941, 85.1376);
-
-      if (res?.matched && res.match) {
-        setLoading(false);
-        router.push({
-          pathname: '/match',
-          params: {
-            matchId: res.match.matchId,
-            userId: res.match.userId,
-            topic: selectedTopic,
-          },
-        });
-      } else {
-        // Direct seamless flow to match screen searching animation
-        setTimeout(() => {
-          setLoading(false);
-          router.push({
-            pathname: '/match',
-            params: {
-              topic: selectedTopic
-            },
-          });
-        }, 500);
+      if (!await ensureAuthenticated()) {
+        router.replace('/onboarding/email');
+        return;
       }
-    } catch (error) {
-      console.error('[TalkNow] Error joining Talk Now pool:', error);
-      // Fallback navigation so flow is never broken
-      setLoading(false);
+      await connectSocket();
+      const result = await joinTalkNow(selectedTopic);
+      if (!result.success) {
+        setLocationRequired(result.code === 'LOCATION_REQUIRED');
+        setMatchError(result.message || 'Could not start Talk Now. Try again.');
+        return;
+      }
       router.push({
         pathname: '/match',
-        params: {
-          topic: selectedTopic
-        },
+        params: result.matched && result.match
+          ? { matchId: result.match.matchId, userId: result.match.userId, topic: selectedTopic }
+          : { topic: selectedTopic },
       });
+    } catch (error) {
+      setMatchError(error instanceof Error ? error.message : 'Could not start Talk Now. Try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -190,6 +177,12 @@ export default function TalkNowScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        {matchError ? <Text style={{ padding: 12, color: Colors.text }}>{matchError}</Text> : null}
+        {locationRequired ? (
+          <TouchableOpacity onPress={() => router.push({ pathname: '/onboarding/manual-location', params: { returnTo: 'talk-now' } })}>
+            <Text style={{ textAlign: 'center', color: Colors.text }}>Set location</Text>
+          </TouchableOpacity>
+        ) : null}
         {/* Animated Connect Pulse Area */}
         <View style={styles.pulseArea}>
           {/* Animated Pulsing Wave Rings */}

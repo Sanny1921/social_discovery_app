@@ -1,9 +1,9 @@
 import ProfileImage from '../components/ui/ProfileImage';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator, RefreshControl, Dimensions, Modal, Platform, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../components/ui/AppText';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Gradients } from '../constants/theme';
 import { getUserCache } from '../utils/storage';
@@ -20,7 +20,7 @@ import {
   UserX,
   Settings,
 } from 'lucide-react-native';
-import { fetchDiscoveryFeed } from '../services/matching';
+import { fetchDiscoverySnapshot } from '../services/matching';
 import { User } from '../data/mockData';
 import { blockUser } from '../services/chat';
 
@@ -38,46 +38,26 @@ export default function DiscoverScreen() {
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [myLocation, setMyLocation] = useState('');
 
-  useEffect(() => {
-    getUserCache().then((cached) => {
-      // Cached profiles may hold location as { name, latitude, longitude }.
-      const cachedLocation = getLocationName(cached?.location);
-      if (cachedLocation) setMyLocation(cachedLocation);
-    });
-  }, []);
-
+  const [locationRequired, setLocationRequired] = useState(false);
+  const [feedError, setFeedError] = useState('');
   const loadFeed = useCallback(async () => {
+    setFeedError('');
     try {
-      const feed = await fetchDiscoveryFeed(30);
-      setUsers(feed);
+      const [result, cached] = await Promise.all([fetchDiscoverySnapshot(30), getUserCache()]);
+      setUsers(result.users);
+      setLocationRequired(result.locationRequired);
+      setMyLocation(result.locationRequired ? '' : getLocationName(cached?.location));
     } catch (error) {
-      console.warn('[DiscoverScreen] Failed to load discovery feed:', error);
+      setFeedError(error instanceof Error ? error.message : 'Unable to load nearby profiles.');
+      setUsers([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    fetchDiscoveryFeed(30)
-      .then((feed) => {
-        if (active) setUsers(feed);
-      })
-      .catch((error) => {
-        console.warn('[DiscoverScreen] Failed to load discovery feed:', error);
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
+  useFocusEffect(useCallback(() => { void loadFeed(); }, [loadFeed]));
+  const openLocation = () => router.push({ pathname: '/onboarding/manual-location', params: { returnTo: 'explore' } });
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -146,8 +126,8 @@ export default function DiscoverScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.headerSubtitle}>Near you</Text>
-          <TouchableOpacity style={styles.locationRow} activeOpacity={0.7} onPress={() => router.push('/onboarding/manual-location')}>
-            <Text style={styles.locationTitle}>{myLocation || 'Nearby'}</Text>
+          <TouchableOpacity style={styles.locationRow} activeOpacity={0.7} onPress={openLocation}>
+            <Text style={styles.locationTitle}>{myLocation || 'Set location'}</Text>
             <Text style={styles.locationCaret}>▾</Text>
           </TouchableOpacity>
         </View>
@@ -191,17 +171,17 @@ export default function DiscoverScreen() {
           <View style={styles.emptyIconCircle}>
             <Sparkles size={40} color={Colors.pink} />
           </View>
-          <Text style={styles.emptyTitle}>No nearby profiles yet</Text>
+          <Text style={styles.emptyTitle}>{locationRequired ? 'Set your location' : feedError ? 'Discovery unavailable' : 'No nearby profiles yet'}</Text>
           <Text style={styles.emptySubtitle}>
-            Be the first to connect in your area or jump into Talk Now to pair with someone available right now!
+            {locationRequired ? 'Choose or update your saved location to see nearby people.' : feedError || 'Try another filter or discovery distance.'}
           </Text>
           <TouchableOpacity
             style={styles.emptyActionBtn}
-            onPress={() => router.push('/talk-now')}
+            onPress={locationRequired ? openLocation : feedError ? handleRefresh : () => router.push('/talk-now')}
             activeOpacity={0.8}
           >
             <Zap size={20} color={Colors.white} fill={Colors.white} />
-            <Text style={styles.emptyActionText}>Start Talk Now</Text>
+            <Text style={styles.emptyActionText}>{locationRequired ? "Set location" : feedError ? "Retry" : "Start Talk Now"}</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -213,7 +193,7 @@ export default function DiscoverScreen() {
           {filteredUsers.map((user) => {
             const displayPhoto = (user.profilePhotos && user.profilePhotos[0]) || user.avatar;
             const primaryVibe = user.vibes && user.vibes.length > 0 ? user.vibes[0] : 'General';
-            const distanceLabel = user.distance || '0.8 km away';
+            const distanceLabel = user.distance || 'Distance unavailable';
 
             return (
               <View key={user.id}>

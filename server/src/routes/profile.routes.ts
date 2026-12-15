@@ -3,9 +3,33 @@ import { db } from '../db/store.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
 import profilePhotoRoutes from './profilePhotos.routes.js';
+import { getAge } from '../services/eligibility.js';
+import { DEFAULT_RADIUS, DISCOVERY_RADII, parseCoordinates } from '../services/geo.js';
 
 const router = Router();
 router.use('/photos', profilePhotoRoutes);
+const preferences = (user: { profileVisible?: boolean; discoveryRadiusKm?: number }) => ({
+  profileVisible: user.profileVisible !== false,
+  discoveryRadiusKm: user.discoveryRadiusKm ?? DEFAULT_RADIUS,
+});
+
+router.get('/preferences', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ success: false });
+  return res.json({ success: true, data: preferences(req.user) });
+});
+
+router.put('/preferences', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ success: false });
+  const { profileVisible, discoveryRadiusKm } = req.body ?? {};
+  if ((profileVisible === undefined && discoveryRadiusKm === undefined) ||
+      (profileVisible !== undefined && typeof profileVisible !== 'boolean') ||
+      (discoveryRadiusKm !== undefined && !DISCOVERY_RADII.some((value) => value === discoveryRadiusKm))) {
+    return res.status(400).json({ success: false, message: 'Provide a valid profile visibility or discovery distance.' });
+  }
+  const user = db.setDiscoveryPreferences(req.user.id, profileVisible, discoveryRadiusKm);
+  if (!user) return res.status(404).json({ success: false, message: 'Profile was not found.' });
+  return res.json({ success: true, data: preferences(user) });
+});
 
 router.get('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
@@ -23,7 +47,18 @@ router.get('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
 router.put('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
 
-  const { name, dateOfBirth, gender, bio, occupation, education, relationshipGoal } = req.body;
+  const { name, dateOfBirth, gender, bio, occupation, education, relationshipGoal } = req.body ?? {};
+  if (name !== undefined && (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 60)) {
+    return res.status(400).json({ success: false, message: 'Enter a name between 2 and 60 characters.' });
+  }
+  if (gender !== undefined && !['Man', 'Woman', 'Non-binary', 'Prefer not to say'].includes(gender)) {
+    return res.status(400).json({ success: false, message: 'Choose a valid gender option.' });
+  }
+  if (dateOfBirth !== undefined) {
+    const age = getAge(dateOfBirth);
+    if (age === null) return res.status(400).json({ success: false, message: 'Enter a valid date of birth.' });
+    if (age < 18) return res.status(403).json({ success: false, message: 'You must be at least 18 to join VibeMatch.' });
+  }
   const updated = db.updateUser(req.user.id, {
     ...(name && { name: name.trim() }),
     ...(dateOfBirth && { dateOfBirth }),
@@ -42,15 +77,21 @@ router.put('/', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
 
 router.put('/location', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false });
-  const { locationName, latitude, longitude } = req.body;
-
-  if (!locationName) {
-    return res.status(400).json({ success: false, message: 'locationName required' });
+  const { locationName, latitude, longitude, source = 'manual' } = req.body ?? {};
+  const coordinates = parseCoordinates(latitude, longitude);
+  if (!coordinates || typeof locationName !== 'string' || !locationName.trim() || locationName.trim().length > 100 ||
+      (source !== 'gps' && source !== 'manual')) {
+    return res.status(400).json({ success: false, message: 'Provide a valid location and coordinates.' });
   }
-
-  db.setUserLocation(req.user.id, locationName, latitude, longitude);
+  db.setUserLocation(req.user.id, locationName.trim(), coordinates.latitude, coordinates.longitude, source);
   const updated = db.findUserById(req.user.id);
   return res.json({ success: true, data: updated?.location });
+});
+
+router.delete('/location', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ success: false });
+  db.clearUserLocation(req.user.id);
+  return res.json({ success: true });
 });
 
 router.put('/interests', authMiddleware, (req: AuthenticatedRequest, res: Response) => {

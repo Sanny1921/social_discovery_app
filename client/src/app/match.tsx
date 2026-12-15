@@ -14,6 +14,7 @@ import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { getUserCache } from '../utils/storage';
 import { getLocationName } from '../utils/location';
 
+import { cancelTalkNowSession } from '../services/talkNow';
 import { connectSocket, getSocket } from '../services/socket';
 import { safeBack, useSafeHardwareBack } from '../utils/navigation';
 
@@ -49,10 +50,10 @@ export default function MatchScreen() {
           setMatchedUser({
             id: matchedUserIdParam,
             name: 'Vibe Match Partner',
-            age: 23,
+            age: 0,
             bio: `Matched on ${topic}!`,
             avatar: '',
-            distance: 'Nearby',
+            distance: 'Distance unavailable',
             location: '',
             online: true,
             vibes: [topic],
@@ -140,10 +141,10 @@ export default function MatchScreen() {
               setMatchedUser({
                 id: data.userId || 'partner',
                 name: data.name || 'Vibe Match Partner',
-                age: data.age || 23,
+                age: data.age || 0,
                 bio: data.bio || `Matched on ${topic}!`,
                 avatar: data.avatar || '',
-                distance: data.distance || 'Nearby',
+                distance: data.distance || 'Distance unavailable',
                 location: getLocationName(data.location),
                 online: true,
                 vibes: [topic],
@@ -201,7 +202,7 @@ export default function MatchScreen() {
       )}
       {status === 'searching' ? (
         <View style={styles.searchingContent}>
-          <TouchableOpacity onPress={() => safeBack(router, '/talk-now')} style={styles.backButton}>
+          <TouchableOpacity onPress={() => { void cancelTalkNowSession(); safeBack(router, '/talk-now'); }} style={styles.backButton}>
             <ArrowLeft size={22} color={Colors.text} />
           </TouchableOpacity>
 

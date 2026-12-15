@@ -3,10 +3,11 @@ import { DEMO_MODE } from '../config/demo';
 import { DEMO_USERS } from '../data/demoData';
 import { getAccessToken } from '../utils/storage';
 
-export const joinTalkNow = async (topic: string, lat?: number, lng?: number) => {
+export const joinTalkNow = async (topic: string) => {
   if (DEMO_MODE) {
     return {
       success: true,
+      code: '',
       matched: true,
       match: { matchId: 'demo-match-1', userId: DEMO_USERS[0].id, topic: topic || 'General' },
     };
@@ -20,16 +21,14 @@ export const joinTalkNow = async (topic: string, lat?: number, lng?: number) => 
         'Authorization': `Bearer ${token}`
       },
       body: JSON.stringify({
-        topic: topic || 'General',
-        lat,
-        lng
+        topic: topic || 'General'
       })
     });
     const data = await res.json();
     return data;
   } catch (error) {
     console.error('[TalkNowService] joinTalkNow error:', error);
-    return { success: false, message: 'Network error joining Talk Now' };
+    return { success: false, code: 'NETWORK_ERROR', message: 'Network error joining Talk Now' };
   }
 };
 
