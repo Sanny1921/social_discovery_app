@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, Modal, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, Modal, ScrollView, Alert, Pressable } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, TextInput } from '../../components/ui/AppText';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Gradients } from '../../constants/theme';
+import { D, R, T, card, cardShadow } from '../../constants/design';
 import Avatar from '../../components/ui/Avatar';
 import Button from '../../components/ui/Button';
 import { ArrowLeft, Send, Plus, MoreVertical, MapPin, Calendar, Clock, X } from 'lucide-react-native';
@@ -24,6 +25,7 @@ import {
 } from '../../services/chat';
 import { fetchDiscoveryFeed } from '../../services/matching';
 import VerifiedBadge from '../../components/ui/VerifiedBadge';
+import ReportSheet from '../../components/ReportSheet';
 
 import { getUserCache } from '../../utils/storage';
 import { safeBack, useSafeHardwareBack } from '../../utils/navigation';
@@ -59,6 +61,7 @@ function ChatConversation({ routeId, initialMatchId, activeTopic }: {
   const busySends = useRef(new Set<string>());
   const [meetModalVisible, setMeetModalVisible] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{ userId: string; name?: string; messageId?: string; preview?: string } | null>(null);
   const [meetBusy, setMeetBusy] = useState(false);
   const meetLocked = useRef(false);
   const [meetPlace, setMeetPlace] = useState('');
@@ -332,28 +335,29 @@ function ChatConversation({ routeId, initialMatchId, activeTopic }: {
 
     return (
       <View style={[styles.bubbleWrapper, isMe ? styles.myBubbleWrapper : styles.theirBubbleWrapper]}>
-        <View
+        <Pressable
+          onLongPress={() => {
+            if (isMe || !peer.current) return;
+            setReportTarget({ userId: peer.current, name: recipient?.name, messageId: item.id, preview: item.text });
+          }}
+          delayLongPress={400}
           style={[
             styles.bubble,
             isMe ? styles.myBubble : styles.theirBubble,
           ]}
         >
-          {isMe && (
-            <LinearGradient
-              colors={Gradients.brand}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-          )}
           <Text style={[styles.bubbleText, isMe ? styles.myBubbleText : styles.theirBubbleText]}>
             {item.text}
           </Text>
-          <Text style={[styles.timeText, isMe ? styles.myTimeText : styles.theirTimeText]}>
-            {item.time}{isMe && item.delivery ? ' · ' + item.delivery : ''}
-          </Text>
-          {item.delivery === 'failed' ? <TouchableOpacity onPress={() => send(item)}><Text style={styles.myTimeText}>Retry send</Text></TouchableOpacity> : null}
-        </View>
+        </Pressable>
+        <Text style={[styles.timeText, isMe ? styles.myTimeText : styles.theirTimeText]}>
+          {item.time}{isMe && item.delivery ? ' · ' + item.delivery : ''}
+        </Text>
+        {item.delivery === 'failed' ? (
+          <TouchableOpacity onPress={() => send(item)}>
+            <Text style={styles.retryText}>Retry send</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     );
   };
@@ -363,7 +367,7 @@ function ChatConversation({ routeId, initialMatchId, activeTopic }: {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => safeBack(router, '/chats')} style={styles.backBtn}>
-          <ArrowLeft size={22} color={Colors.darkPink} />
+          <ArrowLeft size={21} color={D.ink} strokeWidth={2.2} />
         </TouchableOpacity>
         
         {recipient && (
@@ -374,13 +378,17 @@ function ChatConversation({ routeId, initialMatchId, activeTopic }: {
                 <Text style={styles.headerName}>{recipient.name}</Text>
                 {recipient.verified && <VerifiedBadge size={13} />}
               </View>
+              <View style={styles.onlineRow}>
+                <View style={styles.onlineDotSmall} />
+                <Text style={styles.onlineTextSmall}>Online now</Text>
+              </View>
 
             </View>
           </View>
         )}
         
         <TouchableOpacity onPress={() => setMenuVisible(true)} style={styles.menuBtn}>
-          <MoreVertical size={20} color={Colors.text} />
+          <MoreVertical size={19} color={D.ink} />
         </TouchableOpacity>
       </View>
 
@@ -428,7 +436,7 @@ function ChatConversation({ routeId, initialMatchId, activeTopic }: {
             disabled={!recipient || DEMO_MODE}
             style={styles.plusBtn}
           >
-            <Plus size={20} color={Colors.pink} strokeWidth={2.5} />
+            <Plus size={19} color={D.pink600} strokeWidth={2.4} />
           </TouchableOpacity>
           
           <View style={styles.textInputWrapper}>
@@ -459,7 +467,7 @@ function ChatConversation({ routeId, initialMatchId, activeTopic }: {
               />
             )}
             <View style={{ zIndex: 2 }}>
-              <Send size={18} color={Colors.white} fill={Colors.white} />
+              <Send size={17} color={!inputVal.trim() ? D.pink600 : '#FFFFFF'} fill={!inputVal.trim() ? D.pink600 : '#FFFFFF'} />
             </View>
           </TouchableOpacity>
         </View>
@@ -469,12 +477,28 @@ function ChatConversation({ routeId, initialMatchId, activeTopic }: {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Button title="Propose Meetup" disabled={DEMO_MODE || !recipient} onPress={() => { setMenuVisible(false); setChatError(''); setMeetModalVisible(true); }} />
+            <Button title="Report User" disabled={DEMO_MODE || !recipient} onPress={() => {
+              if (!peer.current) return;
+              setMenuVisible(false);
+              setReportTarget({ userId: peer.current, name: recipient?.name });
+            }} />
             <Button title="End Chat" disabled={DEMO_MODE} onPress={() => confirmAction('end')} />
             <Button title="Block User" disabled={DEMO_MODE || !recipient} onPress={() => confirmAction('block')} />
             <Button title="Cancel" onPress={() => setMenuVisible(false)} />
           </View>
         </View>
       </Modal>
+
+      {reportTarget ? (
+        <ReportSheet
+          visible={Boolean(reportTarget)}
+          onClose={() => setReportTarget(null)}
+          targetUserId={reportTarget.userId}
+          targetName={reportTarget.name}
+          messageId={reportTarget.messageId}
+          messagePreview={reportTarget.preview}
+        />
+      ) : null}
 
       {/* Plan Meetup Modal */}
       <Modal
@@ -566,358 +590,107 @@ function ChatConversation({ routeId, initialMatchId, activeTopic }: {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
+  container: { flex: 1, backgroundColor: D.bg },
   header: {
-    height: 68,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    backgroundColor: Colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+    paddingHorizontal: 14, paddingVertical: 10, backgroundColor: D.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: D.line,
   },
   backBtn: {
-    padding: 8,
+    width: 36, height: 36, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: D.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: D.line, ...cardShadow,
   },
-  headerInfo: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 4,
-    gap: 10,
-  },
-  headerNameWrapper: {
-    justifyContent: 'center',
-  },
-  headerNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  headerName: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  headerStatus: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-    marginTop: 1,
-  },
-  headerStatusOnline: {
-    color: Colors.success,
-  },
+  headerInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headerNameWrapper: { flex: 1 },
+  headerNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  headerName: { ...T.headline, fontSize: 15 },
+  onlineRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  onlineDotSmall: { width: 6, height: 6, borderRadius: 3, backgroundColor: D.green },
+  onlineTextSmall: { fontSize: 11.5, lineHeight: 14, color: D.muted, fontWeight: '500' },
   menuBtn: {
-    padding: 8,
+    width: 36, height: 36, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: D.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: D.line,
   },
   sharedTopicBanner: {
-    marginTop: 12,
-    marginHorizontal: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    backgroundColor: '#FFDCE8',
-    borderRadius: 18,
-    alignItems: 'flex-start',
+    marginHorizontal: 16, marginTop: 12, padding: 12, borderRadius: R.md,
+    backgroundColor: D.pink50, borderWidth: StyleSheet.hairlineWidth, borderColor: D.pink100,
   },
-  sharedTopicText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: Colors.darkPink,
-    lineHeight: 20,
-  },
-  bannerHighlight: {
-    color: Colors.pink,
-    fontWeight: '800',
-  },
-  chatContainer: {
-    flex: 1,
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingVertical: 20,
-    gap: 12,
-  },
-  bubbleWrapper: {
-    flexDirection: 'row',
-    width: '100%',
-    marginVertical: 2,
-  },
-  myBubbleWrapper: {
-    justifyContent: 'flex-end',
-  },
-  theirBubbleWrapper: {
-    justifyContent: 'flex-start',
-  },
-  bubble: {
-    maxWidth: '78%',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 22,
-    overflow: 'hidden',
-  },
-  myBubble: {
-    borderBottomRightRadius: 8,
-  },
+  sharedTopicText: { fontSize: 12.5, lineHeight: 18, color: D.ink2 },
+  bannerHighlight: { fontWeight: '700', color: D.pink600 },
+  chatContainer: { flex: 1 },
+  listContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 12, gap: 10 },
+  bubbleWrapper: { maxWidth: '82%' },
+  myBubbleWrapper: { alignSelf: 'flex-end', alignItems: 'flex-end' },
+  theirBubbleWrapper: { alignSelf: 'flex-start', alignItems: 'flex-start' },
+  bubble: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: R.lg, overflow: 'hidden' },
+  myBubble: { backgroundColor: D.pink, borderBottomRightRadius: 5 },
   theirBubble: {
-    backgroundColor: Colors.white,
-    borderBottomLeftRadius: 8,
+    backgroundColor: D.surface, borderBottomLeftRadius: 5,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: D.line,
   },
-  bubbleText: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '500',
-  },
-  myBubbleText: {
-    color: Colors.white,
-  },
-  theirBubbleText: {
-    color: Colors.text,
-  },
-  timeText: {
-    fontSize: 10,
-    alignSelf: 'flex-end',
-    marginTop: 4,
-  },
-  myTimeText: {
-    color: 'rgba(255, 255, 255, 0.7)',
-  },
-  theirTimeText: {
-    color: Colors.textMuted,
-  },
+  bubbleText: { fontSize: 14.5, lineHeight: 20 },
+  myBubbleText: { color: '#FFFFFF' },
+  theirBubbleText: { color: D.ink },
+  timeText: { fontSize: 10.5, lineHeight: 14, color: D.muted2, marginTop: 4, marginHorizontal: 2 },
+  myTimeText: { textAlign: 'right' },
+  theirTimeText: { textAlign: 'left' },
+  retryText: { fontSize: 11, fontWeight: '600', color: D.pink600, marginTop: 2 },
   icebreakerContainer: {
-    paddingHorizontal: 20,
-    marginVertical: 12,
-    alignItems: 'center',
+    marginHorizontal: 16, marginBottom: 10, padding: 12, borderRadius: R.md,
+    backgroundColor: D.pink50, borderWidth: StyleSheet.hairlineWidth, borderColor: D.pink100,
   },
-  icebreakerLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Colors.textSecondary,
-    letterSpacing: 1,
-    marginBottom: 8,
-  },
-  icebreakerBtn: {
-    backgroundColor: Colors.veryLightPink,
-    borderWidth: 1.5,
-    borderColor: Colors.lightPink,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    width: '100%',
-  },
-  icebreakerText: {
-    color: Colors.pink,
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-    lineHeight: 18,
-  },
+  icebreakerLabel: { ...T.eyebrow, color: D.pink600, marginBottom: 6 },
+  icebreakerBtn: {},
+  icebreakerText: { fontSize: 13, lineHeight: 19, color: D.ink2 },
   inputArea: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: Colors.background,
+    flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 14, paddingTop: 10,
+    backgroundColor: D.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: D.line,
   },
   plusBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: Colors.white,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
+    width: 40, height: 40, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: D.pink50,
   },
-  textInputWrapper: {
-    flex: 1,
-    backgroundColor: Colors.white,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    borderRadius: 24,
-    height: 46,
-    paddingHorizontal: 18,
-    justifyContent: 'center',
-    marginRight: 10,
-  },
+  textInputWrapper: { flex: 1 },
   chatInput: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '500',
-    paddingVertical: 0,
-    paddingTop: Platform.OS === 'ios' ? 10 : 0,
-    textAlignVertical: 'center',
+    minHeight: 40, maxHeight: 110, borderRadius: R.md, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10,
+    backgroundColor: D.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: D.line,
+    fontSize: 14.5, lineHeight: 20, color: D.ink,
   },
   sendBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: Colors.pink,
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
+    width: 40, height: 40, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: D.pink, overflow: 'hidden',
   },
-  sendBtnDisabled: {
-    backgroundColor: Colors.border,
-  },
-  inviteCard: {
-    backgroundColor: Colors.white,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    borderRadius: 24,
-    padding: 18,
-    width: 270,
-  },
-  inviteCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
-  },
-  inviteCardTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: Colors.darkPink,
-  },
-  inviteDetailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 6,
-  },
-  inviteDetailText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-  },
-  inviteNote: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    fontStyle: 'italic',
-    marginTop: 8,
-    lineHeight: 16,
-  },
-  inviteActions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  inviteActionBtn: {
-    flex: 1,
-    height: 42,
-    borderRadius: 21,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  declineBtn: {
-    backgroundColor: Colors.white,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-  },
-  declineText: {
-    color: Colors.darkPink,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  acceptBtn: {
-    backgroundColor: Colors.pink,
-  },
-  acceptText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  statusPendingLabel: {
-    fontSize: 12,
-    color: Colors.textMuted,
-    fontWeight: '700',
-    marginTop: 14,
-    textAlign: 'center',
-  },
-  inviteStatusBadge: {
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginTop: 14,
-    alignItems: 'center',
-  },
-  statusAccepted: {
-    backgroundColor: Colors.successLight,
-  },
-  statusAcceptedText: {
-    color: Colors.success,
-  },
-  statusDeclined: {
-    backgroundColor: Colors.veryLightPink,
-  },
-  statusDeclinedText: {
-    color: Colors.textSecondary,
-  },
-  inviteStatusBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 24,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  modalBody: {
-    maxHeight: 280,
-  },
-  formGroup: {
-    marginBottom: 16,
-  },
-  formLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Colors.textSecondary,
-    letterSpacing: 1,
-    marginBottom: 6,
-  },
-  formInputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.veryLightPink,
-    borderWidth: 1.5,
-    borderColor: Colors.lightPink,
-    borderRadius: 14,
-    height: 48,
-    paddingHorizontal: 12,
-    gap: 8,
-  },
+  sendBtnDisabled: { backgroundColor: D.pink50 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(26,17,25,0.45)', justifyContent: 'center', paddingHorizontal: 20 },
+  modalCard: { ...card, padding: 18, gap: 10 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  modalTitle: { ...T.headline },
+  modalBody: { gap: 12 },
+  formGroup: { gap: 6 },
+  formLabel: { ...T.eyebrow },
+  formInputWrapper: {},
   formInput: {
-    flex: 1,
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-    height: '100%',
+    borderWidth: 1.5, borderColor: D.pink100, borderRadius: R.md, paddingHorizontal: 12, paddingVertical: 11,
+    fontSize: 14, color: D.ink, backgroundColor: D.surface,
   },
-  modalSubmitBtn: {
-    marginTop: 10,
-  },
+  modalSubmitBtn: {},
+  inviteCard: { ...card, padding: 14, marginTop: 2, maxWidth: '92%' },
+  inviteCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  inviteCardTitle: { ...T.rowTitle },
+  inviteDetailRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
+  inviteDetailText: { ...T.small },
+  inviteNote: { ...T.small, fontStyle: 'italic', marginTop: 8 },
+  inviteActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  inviteActionBtn: { flex: 1, height: 38, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  acceptBtn: { backgroundColor: D.pink },
+  acceptText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
+  declineBtn: { backgroundColor: D.surface, borderWidth: 1.5, borderColor: D.pink100 },
+  declineText: { color: D.pink600, fontSize: 13.5, fontWeight: '700' },
+  statusPendingLabel: { ...T.small, marginTop: 10 },
+  inviteStatusBadge: { marginTop: 12, paddingVertical: 7, paddingHorizontal: 12, borderRadius: R.pill, alignSelf: 'flex-start' },
+  inviteStatusBadgeText: { fontSize: 12, fontWeight: '600' },
+  statusAccepted: { backgroundColor: '#E7F6EF' },
+  statusAcceptedText: { color: D.green },
+  statusDeclined: { backgroundColor: D.pink50 },
+  statusDeclinedText: { color: D.muted },
 });

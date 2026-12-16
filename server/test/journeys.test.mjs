@@ -48,8 +48,10 @@ test('three-user local release contract',async(t)=>{
     if(!verifyOnly)await api('POST','/auth/email/send',{body:{email}});
     const records=(await readFile(mail,'utf8')).trim().split('\n').map(x=>JSON.parse(x));
     const otp=records.findLast(x=>x.to===email)?.code; assert.ok(otp);
-    const {output}=await api('POST','/auth/email/verify',{body:{email,otp}});
-    assert.ok(output.token);return output;
+    const {output}=await api('POST','/auth/email/verify',{body:{email,otp,acceptedTerms:true}});
+    assert.ok(output.token);
+    assert.equal(output.terms?.accepted,true);
+    return output;
   }
   async function savePhotos(token){
     const req=new FormData(); req.set('manifest',JSON.stringify([{upload:0},{upload:1}]));
@@ -74,6 +76,14 @@ test('three-user local release contract',async(t)=>{
     const done=(await api('POST','/profile/onboarding/complete',{token,body:{}})).output;
     assert.equal(done.completed,true);assert.equal(done.nextStep,null);
   }
+  // A new account needs an explicit terms acceptance.
+  const pendingEmail='no-terms@vibematch.example';
+  await api('POST','/auth/email/send',{body:{email:pendingEmail}});
+  const pendingRecords=(await readFile(mail,'utf8')).trim().split('\n').map(x=>JSON.parse(x));
+  const pendingOtp=pendingRecords.findLast(x=>x.to===pendingEmail)?.code; assert.ok(pendingOtp);
+  const refused=await api('POST','/auth/email/verify',{body:{email:pendingEmail,otp:pendingOtp},status:400});
+  assert.equal(refused.output.code,'TERMS_REQUIRED');
+
   const a=await signIn('patna-a'),b=await signIn('patna-b'),c=await signIn('delhi-c');
   assert.equal(a.onboarding?.nextStep,'profile');
   await api('PUT','/profile',{token:a.token,body:{name:'Eligible QA',dateOfBirth:'2020-01-01',gender:'Prefer not to say'},status:403});

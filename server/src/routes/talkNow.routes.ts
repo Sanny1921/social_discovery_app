@@ -4,6 +4,7 @@ import { db } from '../db/store.js';
 import { sqlite } from '../db/sqlite.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { notifyTalkMatch } from '../socket/index.js';
+import { notifyPush } from '../services/push.service.js';
 import { getAge, isAdult } from '../services/eligibility.js';
 import { freshCoordinates, privateDistanceLabel } from '../services/geo.js';
 
@@ -50,6 +51,12 @@ router.post('/join', authMiddleware, (req: AuthenticatedRequest, res: Response) 
       topic: sanitizedTopic,
       distance,
       verified: Boolean(userProfile?.isVerified),
+    });
+
+    notifyPush(candidate.id, 'talkNow', {
+      title: 'Talk Now match',
+      body: `${userProfile?.name || 'Someone nearby'} is free to talk about ${sanitizedTopic}`,
+      data: { type: 'talk-now', matchId: match.id },
     });
 
     return res.json({

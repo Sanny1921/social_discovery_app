@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Switch, TouchableOpacity, Platform, Modal, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Platform, Modal, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, TextInput } from '../components/ui/AppText';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors, Gradients } from '../constants/theme';
+import { Colors } from '../constants/theme';
+import { D, R, T, card, cardShadow } from '../constants/design';
+import ToggleSwitch from '../components/ui/ToggleSwitch';
 import BottomNavBar from '../components/ui/BottomNavBar';
 import ProfileImage from '../components/ui/ProfileImage';
 import type { ProfilePhotoInput } from '../services/profilePhotos';
@@ -146,30 +148,25 @@ export default function ProfileScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Gradient header */}
-        <LinearGradient
-          colors={Gradients.brand}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.heroHeader}
-        >
+        <View style={styles.heroHeader}>
           <View style={styles.headerActions}>
             <TouchableOpacity onPress={handleLogout} style={styles.headerBtn} activeOpacity={0.7}>
-              <LogOut size={20} color={Colors.white} />
+              <LogOut size={19} color={D.ink} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => router.push('/settings')} style={styles.headerBtn} activeOpacity={0.7}>
-              <Settings size={22} color={Colors.white} />
+              <Settings size={20} color={D.ink} />
             </TouchableOpacity>
           </View>
-        </LinearGradient>
+        </View>
 
         {/* Avatar + name */}
         <View style={styles.profileSummary}>
           <TouchableOpacity onPress={() => setPhotoModalVisible(true)} activeOpacity={0.85} style={styles.avatarWrapper}>
             <View style={styles.avatarRing}>
-              <Avatar source={profileAvatar} size={136} />
+              <Avatar source={profileAvatar} size={78} />
             </View>
             <View style={styles.editAvatarBtn}>
-              <Camera size={16} color={Colors.white} />
+              <Camera size={14} color="#FFFFFF" />
             </View>
           </TouchableOpacity>
 
@@ -197,12 +194,7 @@ export default function ProfileScreen() {
                 {isAvailable ? 'Available to Talk Now' : 'Offline / Invisible'}
               </Text>
             </View>
-            <Switch
-              value={isAvailable}
-              onValueChange={setIsAvailable}
-              trackColor={{ false: Colors.border, true: Colors.secondaryPink }}
-              thumbColor={isAvailable ? Colors.pink : Colors.textMuted}
-            />
+            <ToggleSwitch value={isAvailable} onValueChange={setIsAvailable} accessibilityLabel="Available to Talk Now" />
           </View>
 
           {/* About */}
@@ -332,270 +324,76 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    paddingBottom: 110,
-  },
+  container: { flex: 1, backgroundColor: D.bg },
+  scrollContent: { paddingBottom: 120 },
   heroHeader: {
-    height: 150,
-    borderBottomLeftRadius: 36,
-    borderBottomRightRadius: 36,
-    paddingHorizontal: 20,
-    paddingTop: 16,
+    flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center',
+    paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4, gap: 8,
+    backgroundColor: D.bg,
   },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerBtn: {
-    padding: 6,
-    marginLeft: 14,
+    width: 40, height: 40, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: D.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: D.line, ...cardShadow,
   },
-  profileSummary: {
-    alignItems: 'center',
-    marginTop: -78,
-    paddingHorizontal: 20,
-  },
-  avatarWrapper: {
-    position: 'relative',
-  },
-  avatarRing: {
-    width: 148,
-    height: 148,
-    borderRadius: 74,
-    borderWidth: 6,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#C2286A',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-  },
+  profileSummary: { alignItems: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 18 },
+  avatarWrapper: { position: 'relative' },
+  avatarRing: { padding: 3, borderRadius: R.pill, backgroundColor: D.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: D.line },
   editAvatarBtn: {
-    position: 'absolute',
-    right: 4,
-    bottom: 6,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: Colors.pink,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
+    position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: R.pill,
+    backgroundColor: D.pink, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2.5, borderColor: D.bg,
   },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 14,
-  },
-  nameText: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: Colors.text,
-    letterSpacing: -0.4,
-  },
-  usernameText: {
-    fontSize: 15,
-    color: Colors.textSecondary,
-    marginTop: 4,
-  },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
+  nameText: { ...T.title },
+  usernameText: { ...T.small, marginTop: 4 },
   editProfileBtn: {
-    marginTop: 14,
-    paddingHorizontal: 26,
-    paddingVertical: 10,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderColor: Colors.pink,
-    backgroundColor: Colors.white,
+    marginTop: 14, height: 38, paddingHorizontal: 24, borderRadius: R.pill,
+    backgroundColor: D.pink, alignItems: 'center', justifyContent: 'center',
   },
-  editProfileText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.darkPink,
-  },
-  cards: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    gap: 12,
-  },
-  statusCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  statusLabelContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  statusLabelText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  card: {
-    backgroundColor: Colors.white,
-    borderRadius: 24,
-    padding: 18,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  cardTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.darkPink,
-    letterSpacing: 1.2,
-  },
-  bioText: {
-    fontSize: 16,
-    color: Colors.text,
-    lineHeight: 23,
-  },
-  vibesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  vibePill: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    backgroundColor: Colors.white,
-  },
-  vibePillText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.darkPink,
-  },
+  editProfileText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  cards: { paddingHorizontal: 16, gap: 12 },
+  card: { ...card, padding: 14 },
+  statusCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  statusLabelContainer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusLabelText: { ...T.rowTitle },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  cardTitle: { ...T.eyebrow },
+  bioText: { ...T.body },
+  vibesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  vibePill: { backgroundColor: D.pink50, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 7 },
+  vibePillText: { fontSize: 12.5, fontWeight: '600', color: D.pink600 },
   addVibePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: Colors.pink,
+    flexDirection: 'row', alignItems: 'center', borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 7,
+    borderWidth: 1.5, borderColor: D.pink100, borderStyle: 'dashed',
   },
-  addVibePillText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.pink,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
+  addVibePillText: { fontSize: 12.5, fontWeight: '600', color: D.pink600 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(26,17,25,0.45)', justifyContent: 'flex-end' },
   modalContent: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    maxHeight: '80%',
+    backgroundColor: D.surface, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl,
+    padding: 20, paddingBottom: 32, maxHeight: '85%',
   },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  closeBtn: {
-    padding: 4,
-  },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  modalTitle: { ...T.headline },
+  closeBtn: { padding: 6 },
   galleryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.lightPink,
-    paddingVertical: 14,
-    borderRadius: 14,
-    marginBottom: 16,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: D.pink50, borderRadius: R.md, paddingVertical: 15, marginTop: 10,
   },
-  galleryButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: Colors.pink,
-  },
-  sectionSubtitle: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginBottom: 12,
-  },
-  avatarsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    justifyContent: 'center',
-    paddingBottom: 20,
-  },
-  avatarThumbnailWrapper: {
-    position: 'relative',
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    overflow: 'hidden',
-  },
-  avatarThumbnail: {
-    width: '100%',
-    height: '100%',
-  },
+  galleryButtonText: { fontSize: 14, fontWeight: '600', color: D.pink600 },
+  sectionSubtitle: { ...T.small, marginTop: 18, marginBottom: 10 },
+  avatarsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  avatarThumbnailWrapper: { position: 'relative' },
+  avatarThumbnail: { width: 64, height: 64, borderRadius: R.md },
   activeCheckBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    backgroundColor: Colors.pink,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    justifyContent: 'center',
-    alignItems: 'center',
+    position: 'absolute', right: -4, bottom: -4, width: 22, height: 22, borderRadius: R.pill,
+    backgroundColor: D.pink, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: D.surface,
   },
   bioInputBox: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 12,
-    padding: 14,
-    minHeight: 110,
-    fontSize: 15,
-    color: Colors.text,
-    textAlignVertical: 'top',
-    backgroundColor: Colors.background,
-    marginBottom: 16,
+    borderWidth: 1.5, borderColor: D.pink100, borderRadius: R.md, padding: 12, minHeight: 96,
+    fontSize: 14, lineHeight: 20, color: D.ink, textAlignVertical: 'top',
   },
-  saveBioBtn: {
-    backgroundColor: Colors.pink,
-    borderRadius: 24,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  saveBioBtnText: {
-    color: Colors.white,
-    fontSize: 16,
-    fontWeight: '700',
-  },
+  saveBioBtn: { marginTop: 14, height: 46, borderRadius: R.pill, backgroundColor: D.pink, alignItems: 'center', justifyContent: 'center' },
+  saveBioBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14.5 },
 });

@@ -201,4 +201,57 @@ export async function sendWelcomeEmail(toEmail: string, displayName?: string): P
   }
 }
 
+
+export async function sendAccountDeletionEmail(toEmail: string, confirmUrl: string): Promise<EmailSendResult> {
+  const cleanEmail = toEmail?.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { sent: false, provider: 'none', reason: 'Invalid email address' };
+  }
+  const transporter = getTransporter();
+  if (!transporter) {
+    return { sent: false, provider: 'none', reason: 'SMTP credentials not configured' };
+  }
+  const { user } = getEmailCredentials();
+  const fromAddress = ENV.SMTP_FROM || `"VibeMatch" <${user}>`;
+  const safeUrl = escapeHtml(confirmUrl);
+
+  try {
+    const info = await transporter.sendMail({
+      from: fromAddress,
+      to: cleanEmail,
+      subject: 'Confirm deletion of your VibeMatch account',
+      text: `VibeMatch - Account deletion request
+
+Someone asked to delete the VibeMatch account for this email address.
+If that was you, open this link within 60 minutes to delete the account and its data:
+
+${confirmUrl}
+
+If you did not ask for this, ignore this email. Nothing has been deleted.
+
+© ${new Date().getFullYear()} VibeMatch. All rights reserved.`,
+      html: `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px;background:#FFF6F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#241018;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#fff;border:1px solid #F3D7E1;border-radius:18px;">
+      <tr><td style="padding:26px 28px;">
+        <h1 style="margin:0 0 10px;font-size:22px;">Delete your VibeMatch account</h1>
+        <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#4B3440;">Someone asked to delete the VibeMatch account for this email address. If that was you, use the button below within 60 minutes.</p>
+        <p style="margin:0 0 20px;"><a href="${safeUrl}" style="display:inline-block;background:#E8407F;color:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:12px;">Delete my account</a></p>
+        <p style="margin:0 0 8px;font-size:13px;color:#6B5560;">If the button does not work, open this link:</p>
+        <p style="margin:0 0 18px;font-size:13px;word-break:break-all;"><a href="${safeUrl}" style="color:#C2286A;">${safeUrl}</a></p>
+        <p style="margin:0;font-size:13px;color:#6B5560;">If you did not ask for this, ignore this email. Nothing has been deleted.</p>
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body></html>`,
+    });
+    if (!acceptedRecipient(info, cleanEmail)) {
+      return { sent: false, provider: 'gmail', reason: 'Mail server did not accept recipient' };
+    }
+    return { sent: true, provider: 'gmail', messageId: info.messageId };
+  } catch (error: unknown) {
+    return { sent: false, provider: 'gmail', reason: safeSmtpFailure(error) };
+  }
+}
+
 export default getTransporter;

@@ -168,4 +168,21 @@ router.post('/onboarding/complete', authMiddleware, (req: AuthenticatedRequest, 
   return res.json({ success: true, ...progress });
 });
 
+
+router.delete('/account', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ success: false, message: 'Authentication required' });
+  const confirmation = typeof req.body?.confirm === 'string' ? req.body.confirm.trim().toUpperCase() : '';
+  if (confirmation !== 'DELETE') {
+    return res.status(400).json({
+      success: false,
+      code: 'CONFIRMATION_REQUIRED',
+      message: 'Type DELETE to confirm that you want to delete your account.',
+    });
+  }
+  const deleted = db.deleteAccount(req.user.id);
+  if (!deleted) return res.status(404).json({ success: false, message: 'Account not found' });
+  console.info('[Account] Account and its data deleted on user request');
+  return res.json({ success: true, deleted: true });
+});
+
 export default router;

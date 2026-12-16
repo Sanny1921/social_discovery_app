@@ -34,6 +34,8 @@ export interface User {
   isVerified: boolean;
   verificationStatus?: VerificationStatus;
   onboardingFinishedAt?: string | null;
+  termsVersion?: string | null;
+  termsAcceptedAt?: string | null;
   phoneVerified?: boolean;
   twoFactorEnabled?: boolean;
   accountStatus: 'active' | 'suspended' | 'deleted';
@@ -311,6 +313,8 @@ class DatabaseStore {
       verificationStatus: row.verification_status as VerificationStatus,
       isVerified: row.verification_status === 'verified',
       onboardingFinishedAt: row.onboarding_finished_at ?? null,
+      termsVersion: row.terms_version ?? null,
+      termsAcceptedAt: row.terms_accepted_at ?? null,
       phoneVerified: Boolean(row.phone_verified),
       twoFactorEnabled: Boolean(row.two_factor_enabled),
       accountStatus: row.account_status,
@@ -746,6 +750,11 @@ class DatabaseStore {
     };
   }
 
+  public countMessages(matchId: string): number {
+    const row = sqlite.prepare('SELECT COUNT(*) AS total FROM messages WHERE match_id = ?').get(matchId) as { total: number } | undefined;
+    return Number(row?.total ?? 0);
+  }
+
   public getLastMessageForMatch(matchId: string): Message | undefined {
     const row = sqlite.prepare('SELECT * FROM messages WHERE match_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(matchId);
     return row ? this.mapMessage(row) : undefined;
@@ -945,6 +954,141 @@ class DatabaseStore {
     }
 
     return Array.from(groups.values());
+  }
+
+  // --- Terms acceptance -------------------------------------------------
+  public acceptTerms(userId: string, version: string): User | null {
+    const stamp = new Date().toISOString();
+    sqlite.prepare('UPDATE users SET terms_version = ?, terms_accepted_at = ?, updated_at = ? WHERE id = ?')
+      .run(version, stamp, stamp, userId);
+    return this.findUserById(userId) ?? null;
+  }
+
+  // --- Reports ----------------------------------------------------------
+  public createReport(input: {
+    reporterId: string;
+    reportedUserId: string;
+    matchId?: string | null;
+    messageId?: string | null;
+    reason: string;
+    details?: string;
+  }): string {
+    const id = uuidv4();
+    sqlite.prepare(`INSERT INTO reports (id, reporter_id, reported_user_id, match_id, message_id, reason, details, status, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`)
+      .run(id, input.reporterId, input.reportedUserId, input.matchId ?? null, input.messageId ?? null,
+        input.reason, (input.details ?? '').slice(0, 1000), new Date().toISOString());
+    return id;
+  }
+
+  public findMessageById(messageId: string): Message | undefined {
+    const row = sqlite.prepare('SELECT * FROM messages WHERE id = ?').get(messageId);
+    return row ? this.mapMessage(row) : undefined;
+  }
+
+  public getOpenReportCount(): number {
+    const row = sqlite.prepare("SELECT COUNT(*) AS total FROM reports WHERE status = 'open'").get() as { total: number } | undefined;
+    return Number(row?.total ?? 0);
+  }
+
+  // --- Push tokens and notification preferences -------------------------
+  public addPushToken(userId: string, token: string, platform: string): void {
+    const now = new Date().toISOString();
+    sqlite.prepare(`INSERT INTO push_tokens (id, user_id, token, platform, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, token) DO UPDATE SET platform = excluded.platform, updated_at = excluded.updated_at`)
+      .run(uuidv4(), userId, token, platform.slice(0, 20), now, now);
+  }
+
+  public removePushToken(userId: string, token: string): void {
+    sqlite.prepare('DELETE FROM push_tokens WHERE user_id = ? AND token = ?').run(userId, token);
+  }
+
+  public removePushTokenValue(token: string): void {
+    sqlite.prepare('DELETE FROM push_tokens WHERE token = ?').run(token);
+  }
+
+  public getPushTokens(userId: string): string[] {
+    return (sqlite.prepare('SELECT token FROM push_tokens WHERE user_id = ?').all(userId) as { token: string }[])
+      .map((row) => row.token);
+  }
+
+  public getNotificationPrefs(userId: string): { newMatches: boolean; newMessages: boolean; talkNow: boolean } {
+    const row = sqlite.prepare('SELECT * FROM notification_prefs WHERE user_id = ?').get(userId) as
+      { new_matches: number; new_messages: number; talk_now: number } | undefined;
+    return {
+      newMatches: row ? Boolean(row.new_matches) : true,
+      newMessages: row ? Boolean(row.new_messages) : true,
+      talkNow: row ? Boolean(row.talk_now) : true,
+    };
+  }
+
+  public setNotificationPrefs(
+    userId: string,
+    updates: { newMatches?: boolean; newMessages?: boolean; talkNow?: boolean }
+  ): { newMatches: boolean; newMessages: boolean; talkNow: boolean } {
+    const current = this.getNotificationPrefs(userId);
+    const next = {
+      newMatches: updates.newMatches ?? current.newMatches,
+      newMessages: updates.newMessages ?? current.newMessages,
+      talkNow: updates.talkNow ?? current.talkNow,
+    };
+    sqlite.prepare(`INSERT INTO notification_prefs (user_id, new_matches, new_messages, talk_now, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET new_matches = excluded.new_matches,
+        new_messages = excluded.new_messages, talk_now = excluded.talk_now, updated_at = excluded.updated_at`)
+      .run(userId, next.newMatches ? 1 : 0, next.newMessages ? 1 : 0, next.talkNow ? 1 : 0, new Date().toISOString());
+    return next;
+  }
+
+  // --- Account deletion -------------------------------------------------
+  /**
+   * Removes the account and everything attached to it. Reports the user filed
+   * and reports filed against the user are removed too, because they contain
+   * the account identifier and the flagged content.
+   */
+  public deleteAccount(userId: string): boolean {
+    const user = this.findUserById(userId);
+    if (!user) return false;
+    sqlite.exec('BEGIN IMMEDIATE');
+    try {
+      sqlite.prepare('DELETE FROM reports WHERE reporter_id = ? OR reported_user_id = ?').run(userId, userId);
+      if (user.email) sqlite.prepare('DELETE FROM otps WHERE phone = ?').run(user.email.trim().toLowerCase());
+      const result = sqlite.prepare('DELETE FROM users WHERE id = ?').run(userId);
+      sqlite.exec('COMMIT');
+      return result.changes > 0;
+    } catch (error) {
+      sqlite.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  public deleteAccountByEmail(email: string): boolean {
+    const user = this.findUserByEmail(email.trim().toLowerCase());
+    if (!user) return false;
+    return this.deleteAccount(user.id);
+  }
+
+  // --- Public deletion requests ----------------------------------------
+  public createDeletionRequest(email: string, tokenHash: string, reason: string, ttlMinutes = 60): { id: string; expiresAt: string } {
+    const id = uuidv4();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000).toISOString();
+    sqlite.prepare(`INSERT INTO deletion_requests (id, email, token_hash, reason, status, created_at, expires_at)
+      VALUES (?, ?, ?, ?, 'pending', ?, ?)`)
+      .run(id, email.trim().toLowerCase(), tokenHash, (reason ?? '').slice(0, 500), now.toISOString(), expiresAt);
+    return { id, expiresAt };
+  }
+
+  public findDeletionRequestByTokenHash(tokenHash: string):
+    { id: string; email: string; status: string; expires_at: string } | undefined {
+    return sqlite.prepare('SELECT id, email, status, expires_at FROM deletion_requests WHERE token_hash = ?')
+      .get(tokenHash) as { id: string; email: string; status: string; expires_at: string } | undefined;
+  }
+
+  public confirmDeletionRequest(id: string): void {
+    sqlite.prepare("UPDATE deletion_requests SET status = 'confirmed', confirmed_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
   }
 }
 

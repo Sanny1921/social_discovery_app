@@ -6,6 +6,7 @@ import { Text } from '../components/ui/AppText';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Gradients } from '../constants/theme';
+import { D, R, T, cardShadow, photoShadow } from '../constants/design';
 import { getUserCache } from '../utils/storage';
 import { getLocationName, formatLocationName } from '../utils/location';
 import BottomNavBar from '../components/ui/BottomNavBar';
@@ -19,10 +20,12 @@ import {
   X,
   UserX,
   Settings,
+  Flag,
 } from 'lucide-react-native';
 import { fetchDiscoverySnapshot, fetchIntentOptions } from '../services/matching';
 import { User } from '../data/mockData';
 import { blockUser } from '../services/chat';
+import ReportSheet from '../components/ReportSheet';
 
 const { width } = Dimensions.get('window');
 
@@ -39,6 +42,7 @@ export default function DiscoverScreen() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [myLocation, setMyLocation] = useState('');
+  const [reportingUser, setReportingUser] = useState<User | null>(null);
 
   const [locationRequired, setLocationRequired] = useState(false);
   const [feedError, setFeedError] = useState('');
@@ -142,7 +146,7 @@ export default function DiscoverScreen() {
           onPress={() => router.push('/settings')}
           activeOpacity={0.8}
         >
-          <Settings size={20} color={Colors.text} />
+          <Settings size={20} color={D.ink} />
         </TouchableOpacity>
       </View>
 
@@ -168,8 +172,9 @@ export default function DiscoverScreen() {
       {moods.length > 0 || activeMood ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.filterScroll}>
           {['', ...new Set([...moods, ...(activeMood ? [activeMood] : [])])].map((mood) => (
-            <TouchableOpacity key={mood || 'any'} style={[styles.filterChip, activeMood === mood && styles.filterChipActive]} onPress={() => setActiveMood(mood)}>
-              <Text style={[styles.filterChipText, activeMood === mood && styles.filterChipTextActive]}>{mood || 'Any Talk Now mood'}</Text>
+            <TouchableOpacity key={mood || 'any'} style={[styles.filterChip, activeMood === mood && styles.filterChipMoodActive]} onPress={() => setActiveMood(mood)}>
+              {activeMood === mood ? <Zap size={13} color={D.pink600} strokeWidth={2.4} /> : null}
+              <Text style={[styles.filterChipText, activeMood === mood && styles.filterChipMoodText]}>{mood || 'Any Talk Now mood'}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -246,7 +251,7 @@ export default function DiscoverScreen() {
 
                     {/* Dark gradient + name */}
                     <LinearGradient
-                      colors={['rgba(90,10,50,0)', 'rgba(90,10,50,0.85)']}
+                      colors={['rgba(26,17,25,0)', 'rgba(26,17,25,0.86)']}
                       style={styles.cardInfoOverlay}
                     >
                       <View style={styles.nameRow}>
@@ -333,13 +338,24 @@ export default function DiscoverScreen() {
                 <X size={24} color={Colors.text} />
               </TouchableOpacity>
               <Text style={styles.modalTitle}>{selectedUser.name}</Text>
-              <TouchableOpacity
-                onPress={() => handleBlockUser(selectedUser.id)}
-                style={styles.modalActionBtn}
-                activeOpacity={0.7}
-              >
-                <UserX size={20} color={Colors.textMuted} />
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <TouchableOpacity
+                  onPress={() => setReportingUser(selectedUser)}
+                  style={styles.modalActionBtn}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Report this profile"
+                >
+                  <Flag size={19} color={Colors.textMuted} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handleBlockUser(selectedUser.id)}
+                  style={styles.modalActionBtn}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Block this profile"
+                >
+                  <UserX size={20} color={Colors.textMuted} />
+                </TouchableOpacity>
+              </View>
             </View>
 
             <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalScrollContent}>
@@ -426,6 +442,15 @@ export default function DiscoverScreen() {
         </Modal>
       )}
 
+      {reportingUser ? (
+        <ReportSheet
+          visible={Boolean(reportingUser)}
+          onClose={() => setReportingUser(null)}
+          targetUserId={reportingUser.id}
+          targetName={reportingUser.name}
+        />
+      ) : null}
+
       {/* Bottom Navigation */}
       <BottomNavBar />
     </SafeAreaView>
@@ -433,522 +458,126 @@ export default function DiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
+  container: { flex: 1, backgroundColor: D.bg },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 12 : 24,
-    paddingBottom: 14,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 16, paddingTop: Platform.OS === 'ios' ? 6 : 14, paddingBottom: 12,
   },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  brandVibe: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: Colors.purple,
-  },
-  brandMatch: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: Colors.pink,
-  },
-  liveIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFE4EC',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-    marginLeft: 8,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.pink,
-    marginRight: 4,
-  },
-  liveText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.pink,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 2,
-  },
-  locationCaret: {
-    fontSize: 20,
-    color: Colors.pink,
-    fontWeight: '800',
-  },
-  locationTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: Colors.text,
-    letterSpacing: -0.5,
-  },
+  headerSubtitle: { fontSize: 12.5, lineHeight: 16, color: D.muted, fontWeight: '500' },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1 },
+  locationTitle: { ...T.screenTitle },
+  locationCaret: { fontSize: 15, color: D.muted2, marginTop: 2 },
   settingsBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 40, height: 40, borderRadius: R.pill, backgroundColor: D.surface,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth, borderColor: D.line, ...cardShadow,
   },
-  onlineBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    gap: 6,
-  },
-  onlineDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.success,
-  },
-  onlineText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  passBtn: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heartBtn: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#C2286A',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    elevation: 8,
-  },
-  verifiedTick: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  radarQuickBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.pink,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    gap: 6,
-    shadowColor: Colors.pink,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  radarQuickText: {
-    color: Colors.white,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  filterSection: {
-    paddingBottom: 14,
-  },
-  filterScroll: {
-    paddingHorizontal: 22,
-    gap: 10,
-  },
+  filterSection: { paddingBottom: 8 },
+  filterScroll: { paddingHorizontal: 16, gap: 8 },
   filterChip: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 22,
-    backgroundColor: Colors.white,
+    height: 32, paddingHorizontal: 16, borderRadius: R.pill, flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: D.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: D.line,
   },
-  filterChipActive: {
-    backgroundColor: Colors.pink,
+  filterChipActive: { backgroundColor: D.pink, borderColor: D.pink },
+  filterChipMoodActive: { backgroundColor: D.pink50, borderColor: D.pink100 },
+  filterChipText: { fontSize: 13, lineHeight: 16, fontWeight: '500', color: D.ink2 },
+  filterChipTextActive: { color: '#FFFFFF', fontWeight: '600' },
+  filterChipMoodText: { color: D.pink600, fontWeight: '600' },
+  feedScroll: { flex: 1 },
+  feedContent: { paddingHorizontal: 16, paddingTop: 8, gap: 16 },
+  profileCard: { borderRadius: R.xl, overflow: 'hidden', backgroundColor: D.surface, ...photoShadow },
+  cardImageContainer: { width: '100%', height: 460, position: 'relative', backgroundColor: D.pink50 },
+  cardImage: { width: '100%', height: '100%' },
+  cardImageFallback: { width: '100%', height: '100%', backgroundColor: D.pink50, alignItems: 'center', justifyContent: 'center' },
+  cardTopRow: { position: 'absolute', top: 14, left: 14, right: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', zIndex: 2 },
+  onlineBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 6,
+    borderRadius: R.pill, backgroundColor: 'rgba(26,17,25,0.55)',
   },
-  filterChipText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  filterChipTextActive: {
-    color: Colors.white,
-  },
-  feedScroll: {
-    flex: 1,
-  },
-  feedContent: {
-    paddingHorizontal: 22,
-    paddingTop: 4,
-    gap: 18,
-  },
-  profileCard: {
-    borderRadius: 30,
-    overflow: 'hidden',
-    backgroundColor: Colors.white,
-    shadowColor: '#C2286A',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 5,
-  },
-  cardImageContainer: {
-    width: '100%',
-    height: 470,
-    position: 'relative',
-  },
-  cardImage: {
-    width: '100%',
-    height: '100%',
-  },
-  cardImageFallback: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fallbackInitials: {
-    fontSize: 64,
-    fontWeight: '800',
-    color: Colors.textMuted,
-  },
-  cardTopRow: {
-    position: 'absolute',
-    top: 14,
-    left: 14,
-    right: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    zIndex: 2,
-  },
-  distanceBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    gap: 4,
-  },
-  distanceText: {
-    color: Colors.text,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  cardInfoOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 20,
-    paddingTop: 70,
-    paddingBottom: 20,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-  },
-  userName: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: Colors.white,
-  },
-  userAge: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: Colors.white,
-  },
-  userBio: {
-    fontSize: 15,
-    color: 'rgba(255,255,255,0.92)',
-    marginTop: 4,
-    lineHeight: 21,
-  },
-  vibesContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 10,
-  },
+  onlineDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: D.green },
+  onlineText: { fontSize: 12.5, fontWeight: '600', color: '#FFFFFF' },
+  distanceBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: R.pill, backgroundColor: D.surface },
+  distanceText: { fontSize: 12.5, fontWeight: '600', color: D.ink },
+  cardInfoOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 18, paddingTop: 90, paddingBottom: 18 },
+  nameRow: { flexDirection: 'row', alignItems: 'baseline' },
+  userName: { ...T.display, color: '#FFFFFF' },
+  userAge: { fontSize: 25, lineHeight: 30, fontWeight: '600', letterSpacing: -0.55, color: 'rgba(255,255,255,0.92)' },
+  verifiedTick: { fontSize: 18, fontWeight: '700', color: '#FFFFFF' },
+  userBio: { fontSize: 14, lineHeight: 20, color: 'rgba(255,255,255,0.9)', marginTop: 4 },
+  vibesContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   vibeBadge: {
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 14,
+    paddingHorizontal: 12, paddingVertical: 5, borderRadius: R.pill,
+    backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.32)',
   },
-  vibeBadgeText: {
-    color: Colors.white,
-    fontSize: 13,
-    fontWeight: '600',
+  vibeBadgeText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '500' },
+  cardActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, marginTop: 16, paddingHorizontal: 16 },
+  passBtn: {
+    width: 54, height: 54, borderRadius: R.pill, backgroundColor: D.surface,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth, borderColor: D.line, ...cardShadow,
   },
-  cardActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 18,
-    marginTop: 16,
-  },
+  heartBtn: { width: 72, height: 72, borderRadius: R.pill, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   talkNowBtn: {
-    height: 62,
-    minWidth: 100,
-    paddingHorizontal: 28,
-    borderRadius: 31,
-    backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
+    height: 54, minWidth: 104, paddingHorizontal: 26, borderRadius: R.pill, backgroundColor: D.surface,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: D.pink100,
   },
-  talkNowText: {
-    color: Colors.darkPink,
-    fontWeight: '800',
-    fontSize: 18,
-  },
-  chatIconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  centerContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 15,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  emptyContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-  },
-  emptyIconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#FFE4EC',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: Colors.text,
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 24,
-  },
+  talkNowText: { color: D.pink600, fontWeight: '700', fontSize: 15.5 },
+  centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  loadingText: { marginTop: 12, fontSize: 14, fontWeight: '400', color: D.muted },
+  emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  emptyIconCircle: { width: 72, height: 72, borderRadius: R.pill, backgroundColor: D.pink50, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  emptyTitle: { ...T.title, marginBottom: 8, textAlign: 'center' },
+  emptySubtitle: { ...T.small, fontSize: 13.5, lineHeight: 20, textAlign: 'center', marginBottom: 24 },
   emptyActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.pink,
-    paddingHorizontal: 22,
-    paddingVertical: 12,
-    borderRadius: 20,
-    gap: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: D.pink,
+    paddingHorizontal: 22, paddingVertical: 13, borderRadius: R.pill,
   },
-  emptyActionText: {
-    color: Colors.white,
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
+  emptyActionText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14.5 },
+  modalContainer: { flex: 1, backgroundColor: D.bg },
   modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 16, paddingVertical: 12, backgroundColor: D.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: D.line,
   },
-  modalCloseBtn: {
-    padding: 6,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  modalActionBtn: {
-    padding: 6,
-  },
-  modalScroll: {
-    flex: 1,
-  },
-  modalScrollContent: {
-    paddingBottom: 100,
-  },
-  galleryScroll: {
-    width: width,
-    height: 380,
-  },
-  galleryImage: {
-    width: width,
-    height: 380,
-  },
-  modalDetails: {
-    padding: 20,
-  },
-  modalNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  modalName: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  modalAge: {
-    fontSize: 24,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  locationBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 6,
-  },
-  locationBadgeText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  sectionBox: {
-    marginTop: 20,
-  },
-  sectionHeading: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  bioBody: {
-    fontSize: 15,
-    color: Colors.text,
-    lineHeight: 22,
-  },
-  intentsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
+  modalCloseBtn: { padding: 6 },
+  modalTitle: { ...T.headline, fontSize: 15 },
+  modalActionBtn: { padding: 6 },
+  modalScroll: { flex: 1 },
+  modalScrollContent: { paddingBottom: 100 },
+  galleryScroll: { width: width, height: 380 },
+  galleryImage: { width: width, height: 380 },
+  modalDetails: { padding: 20 },
+  modalNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  modalName: { ...T.title },
+  modalAge: { fontSize: 18, fontWeight: '500', color: D.muted },
+  locationBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
+  locationBadgeText: { ...T.small },
+  sectionBox: { marginTop: 20 },
+  sectionHeading: { ...T.eyebrow, marginBottom: 10 },
+  bioBody: { ...T.body },
+  intentsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   intentChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFE4EC',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    gap: 6,
+    flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: D.pink50,
+    paddingHorizontal: 12, paddingVertical: 7, borderRadius: R.pill,
   },
-  intentChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.pink,
-  },
-  vibesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
+  intentChipText: { fontSize: 12.5, fontWeight: '600', color: D.pink600 },
+  vibesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   vibePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F3E8FF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    gap: 6,
+    flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: D.pink50,
+    paddingHorizontal: 12, paddingVertical: 7, borderRadius: R.pill,
   },
-  vibePillText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.purple,
-  },
+  vibePillText: { fontSize: 12.5, fontWeight: '600', color: D.pink600 },
   modalStickyActions: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: Colors.white,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    flexDirection: 'row',
-    padding: 16,
-    gap: 12,
+    position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: D.surface,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: D.line, flexDirection: 'row', padding: 16, gap: 12,
   },
   stickyTalkNowBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.pink,
-    paddingVertical: 14,
-    borderRadius: 16,
-    gap: 8,
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: D.pink, paddingVertical: 14, borderRadius: R.pill,
   },
   stickyChatBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.purple,
-    paddingVertical: 14,
-    borderRadius: 16,
-    gap: 8,
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: D.surface, borderWidth: 1.5, borderColor: D.pink100, paddingVertical: 14, borderRadius: R.pill,
   },
-  stickyBtnText: {
-    color: Colors.white,
-    fontWeight: '700',
-    fontSize: 15,
-  },
+  stickyBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14.5 },
 });

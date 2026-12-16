@@ -7,6 +7,7 @@ import { ENV } from '../config/env.js';
 import { getOnboardingProgress } from '../services/onboarding.service.js';
 import { authMiddleware, AuthenticatedRequest, generateToken } from '../middleware/auth.js';
 import { isEmailConfigured, sendEmailOtp } from '../services/email.service.js';
+import { TERMS_VERSION } from '../content/legal.js';
 
 const router = Router();
 
@@ -73,6 +74,14 @@ function checkSendEligibility(email: string, ip: string): { allowed: boolean; re
 function sanitizeUser(user: User) {
   const { passwordHash, ...safe } = user;
   return safe;
+}
+
+function termsState(user: User) {
+  return {
+    version: TERMS_VERSION,
+    accepted: user.termsVersion === TERMS_VERSION,
+    acceptedAt: user.termsAcceptedAt ?? null,
+  };
 }
 
 // Step 1 of login/signup: email a 6-digit code via Nodemailer + Gmail SMTP.
@@ -156,6 +165,7 @@ const handleSendEmailOtp = async (req: any, res: Response) => {
 const handleVerifyEmailOtp = async (req: any, res: Response) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
+  const acceptedTerms = req.body?.acceptedTerms === true;
   if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(otp)) {
     return res.status(400).json({ success: false, message: 'Valid email and 6-digit code required' });
   }
@@ -169,6 +179,17 @@ const handleVerifyEmailOtp = async (req: any, res: Response) => {
       message: 'Too many incorrect attempts. Please request a new code.',
       retryAfter: retryAfterSeconds,
       retryAfterSeconds,
+    });
+  }
+
+  // Terms are checked before the code is consumed, so someone who forgot the
+  // checkbox can tick it and submit the same code again.
+  const existingAccount = db.findUserByEmail(email);
+  if (!existingAccount && !acceptedTerms) {
+    return res.status(400).json({
+      success: false,
+      code: 'TERMS_REQUIRED',
+      message: 'Accept the Terms of Service and Privacy Policy to create an account.',
     });
   }
 
@@ -198,7 +219,7 @@ const handleVerifyEmailOtp = async (req: any, res: Response) => {
 
   verifyAttemptLog.delete(email);
 
-  let user = db.findUserByEmail(email);
+  let user = existingAccount;
   let isNewUser = false;
   if (!user) {
     isNewUser = true;
@@ -228,12 +249,17 @@ const handleVerifyEmailOtp = async (req: any, res: Response) => {
     return res.status(403).json({ success: false, message: 'This account is not active' });
   }
 
+  if (acceptedTerms && user.termsVersion !== TERMS_VERSION) {
+    user = db.acceptTerms(user.id, TERMS_VERSION) ?? user;
+  }
+
   const onboarding = getOnboardingProgress(user);
   return res.json({
     success: true,
     token: generateToken(user.id),
     user: sanitizeUser(user),
     isNewUser,
+    terms: termsState(user),
     profileComplete: onboarding.completed,
     onboarding,
   });
@@ -264,7 +290,13 @@ router.get('/me', authMiddleware, (req: AuthenticatedRequest, res: Response) => 
   const fresh = db.findUserById(req.user.id);
   const user = fresh || req.user;
   const onboarding = getOnboardingProgress(user);
-  return res.json({ success: true, user: sanitizeUser(user), profileComplete: onboarding.completed, onboarding });
+  return res.json({
+    success: true,
+    user: sanitizeUser(user),
+    terms: termsState(user),
+    profileComplete: onboarding.completed,
+    onboarding,
+  });
 });
 
 export default router;

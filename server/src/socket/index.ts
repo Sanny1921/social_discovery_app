@@ -4,6 +4,7 @@ import { verifySocketToken } from '../middleware/auth.js';
 import { db } from '../db/store.js';
 import { getOnboardingProgress } from '../services/onboarding-progress.js';
 import { allowsBrowserOrigin } from '../config/browser-origin.js';
+import { notifyPush } from '../services/push.service.js';
 
 let ioInstance: SocketIOServer | null = null;
 const userSockets = new Map<string, Set<Socket>>();
@@ -99,11 +100,24 @@ export function initSocketIO(server: HTTPServer, corsOrigin: string) {
       }
       if (!peerId) return reject(ack, 403, 'Conversation unavailable');
 
+      const messagesBefore = db.countMessages(targetMatchId);
       const message = db.createMessage(targetMatchId, userId, content.trim(), clientMessageId as string | undefined);
       const payload = { ...message, _id: message.id };
       if (typeof ack === 'function') ack({ success: true, data: payload });
       notifyUser(userId, 'chat:receive_message', payload);
       notifyUser(peerId, 'chat:receive_message', payload);
+
+      // Only a message stored by this call notifies: a retried send returns the
+      // existing row and must not push twice.
+      if (db.countMessages(targetMatchId) > messagesBefore) {
+        const isFirstMessage = messagesBefore === 0;
+        const senderName = db.findUserById(userId)?.name?.trim() || 'Someone nearby';
+        notifyPush(peerId, isFirstMessage ? 'newMatches' : 'newMessages', {
+          title: isFirstMessage ? 'New match on VibeMatch' : senderName,
+          body: isFirstMessage ? `${senderName} started a chat with you` : content.trim().slice(0, 140),
+          data: { type: 'chat', matchId: targetMatchId },
+        });
+      }
     });
 
     socket.on('chat:received', (input: unknown, ack?: Reply) => {

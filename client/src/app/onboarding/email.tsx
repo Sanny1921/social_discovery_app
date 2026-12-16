@@ -8,6 +8,7 @@ import Button from '../../components/ui/Button';
 import OnboardingHeader from '../../components/onboarding/OnboardingHeader';
 import { sendEmailOTP, verifyEmailOTP, AuthApiError } from '../../services/auth';
 import { setOnboardingCompleted } from '../../utils/storage';
+import { registerPushToken } from '../../services/notifications';
 import { onboardingRoute } from '../../utils/onboarding-route';
 import { useOnboarding } from '../../context/OnboardingContext';
 import { safeBack } from '../../utils/navigation';
@@ -26,6 +27,7 @@ export default function EmailOnboardingScreen() {
   const [resending, setResending] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
   const [isFocused, setIsFocused] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(0);
 
   const emailInputRef = useRef<TextInput>(null);
@@ -147,10 +149,11 @@ export default function EmailOnboardingScreen() {
     setLoading(true);
     setNotice(null);
     try {
-      const res = await verifyEmailOTP(email.trim(), enteredOtp);
+      const res = await verifyEmailOTP(email.trim(), enteredOtp, acceptedTerms);
       if (res && res.token) {
         onboarding.setEmail(email.trim());
         await setOnboardingCompleted(res.onboarding?.completed === true);
+        void registerPushToken();
         router.replace(onboardingRoute(res.onboarding));
       } else {
         setNotice({ message: 'Invalid verification code. Please try again.', error: true });
@@ -248,16 +251,34 @@ export default function EmailOnboardingScreen() {
                 </Text>
               </View>
 
+              <TouchableOpacity
+                onPress={() => setAcceptedTerms((value) => !value)}
+                activeOpacity={0.8}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: acceptedTerms }}
+                style={styles.consentRow}
+              >
+                <View style={[styles.checkbox, acceptedTerms && styles.checkboxOn]}>
+                  {acceptedTerms ? <CheckCircle2 size={16} color="#FFFFFF" strokeWidth={3} /> : null}
+                </View>
+                <Text style={styles.consentText}>
+                  I am 18 or older and I agree to the{' '}
+                  <Text style={styles.consentLink} onPress={() => router.push('/legal/terms')}>Terms of Service</Text>
+                  {' '}and the{' '}
+                  <Text style={styles.consentLink} onPress={() => router.push('/legal/privacy')}>Privacy Policy</Text>.
+                </Text>
+              </TouchableOpacity>
+
               {notice ? <Text accessibilityRole={notice.error ? 'alert' : undefined} accessibilityLiveRegion="polite"
                 style={{ marginVertical: 10, color: notice.error ? '#9D174D' : '#166534' }}>{notice.message}</Text> : null}
               {/* CTA Button */}
               <Button
                 onPress={handleSendCode}
                 title="Continue"
-                disabled={!isValidEmail}
+                disabled={!isValidEmail || !acceptedTerms}
                 loading={loading}
                 rightIcon={<ArrowRight size={20} color="#FFFFFF" />}
-                style={[styles.submitBtn, isValidEmail ? styles.activeSubmitBtn : undefined]}
+                style={[styles.submitBtn, isValidEmail && acceptedTerms ? styles.activeSubmitBtn : undefined]}
               />
             </>
           ) : (
@@ -413,6 +434,37 @@ const styles = StyleSheet.create({
     color: '#7A6270',
     flex: 1,
     lineHeight: 18,
+  },
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 20,
+    paddingHorizontal: 2,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#E8407F',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+    marginTop: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  checkboxOn: {
+    backgroundColor: '#E8407F',
+  },
+  consentText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#7A6270',
+  },
+  consentLink: {
+    color: '#E8407F',
+    fontWeight: '700',
   },
   submitBtn: {
     width: '100%',

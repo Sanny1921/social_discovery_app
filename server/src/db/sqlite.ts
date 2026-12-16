@@ -224,3 +224,62 @@ if (!messageColumns.has('client_message_id')) sqlite.exec('ALTER TABLE messages 
 if (!messageColumns.has('delivered_at')) sqlite.exec('ALTER TABLE messages ADD COLUMN delivered_at TEXT');
 sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS messages_client_key
   ON messages(match_id, sender_id, client_message_id) WHERE client_message_id IS NOT NULL`);
+
+// --- Play Store readiness additions: reports, push tokens, notification
+// preferences, public account-deletion requests, terms acceptance. ---
+for (const statement of [
+  'ALTER TABLE users ADD COLUMN terms_version TEXT',
+  'ALTER TABLE users ADD COLUMN terms_accepted_at TEXT',
+]) {
+  try { sqlite.exec(statement); }
+  catch (error) { if (!(error instanceof Error) || !error.message.includes('duplicate column name')) throw error; }
+}
+
+sqlite.exec(`
+  CREATE TABLE IF NOT EXISTS reports (
+    id TEXT PRIMARY KEY,
+    reporter_id TEXT NOT NULL,
+    reported_user_id TEXT NOT NULL,
+    match_id TEXT,
+    message_id TEXT,
+    reason TEXT NOT NULL,
+    details TEXT DEFAULT '',
+    status TEXT DEFAULT 'open',
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS push_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    token TEXT NOT NULL,
+    platform TEXT DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(user_id, token),
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS notification_prefs (
+    user_id TEXT PRIMARY KEY,
+    new_matches INTEGER NOT NULL DEFAULT 1,
+    new_messages INTEGER NOT NULL DEFAULT 1,
+    talk_now INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS deletion_requests (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    token_hash TEXT NOT NULL,
+    reason TEXT DEFAULT '',
+    status TEXT DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    confirmed_at TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS reports_created_idx ON reports(created_at DESC);
+  CREATE INDEX IF NOT EXISTS push_tokens_user_idx ON push_tokens(user_id);
+  CREATE INDEX IF NOT EXISTS deletion_requests_email_idx ON deletion_requests(email);
+`);

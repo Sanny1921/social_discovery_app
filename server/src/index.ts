@@ -14,6 +14,9 @@ import usersRoutes from './routes/users.routes.js';
 import talkNowRoutes from './routes/talkNow.routes.js';
 import matchesRoutes from './routes/matches.routes.js';
 import socialRoutes from './routes/social.routes.js';
+import reportsRoutes from './routes/reports.routes.js';
+import notificationsRoutes from './routes/notifications.routes.js';
+import publicRoutes from './routes/public.routes.js';
 
 const app = express();
 const server = http.createServer(app);
@@ -26,6 +29,8 @@ app.use(
   })
 );
 app.use(express.json());
+// The public account-deletion page posts a plain HTML form.
+app.use(express.urlencoded({ extended: false }));
 
 initSocketIO(server, ENV.CLIENT_ORIGIN);
 
@@ -40,6 +45,12 @@ app.use('/api/users', authMiddleware, requireCompleteOnboarding, usersRoutes);
 app.use('/api/talk-now', authMiddleware, requireCompleteOnboarding, talkNowRoutes);
 app.use('/api/matches', authMiddleware, requireCompleteOnboarding, matchesRoutes);
 app.use('/api/social', authMiddleware, requireCompleteOnboarding, socialRoutes);
+app.use('/api/reports', authMiddleware, requireCompleteOnboarding, reportsRoutes);
+app.use('/api/notifications', authMiddleware, notificationsRoutes);
+
+// Public pages: terms, privacy and account deletion. These must stay
+// reachable without a session so a locked-out user can still delete data.
+app.use('/', publicRoutes);
 
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ success: false, message: 'API endpoint not found' });

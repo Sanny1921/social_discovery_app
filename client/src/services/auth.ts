@@ -155,7 +155,7 @@ export const sendEmailOTP = async (email: string) => {
   return requestPromise;
 };
 
-export const verifyEmailOTP = async (email: string, otp: string) => {
+export const verifyEmailOTP = async (email: string, otp: string, acceptedTerms = false) => {
   const cleanEmail = email.trim().toLowerCase();
   try {
     const existingToken = await getAccessToken();
@@ -167,7 +167,7 @@ export const verifyEmailOTP = async (email: string, otp: string) => {
     const { data } = await requestAuthJson('/auth/verify-email-otp', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ email: cleanEmail, otp: otp.trim() }),
+      body: JSON.stringify({ email: cleanEmail, otp: otp.trim(), acceptedTerms }),
     });
     if (data?.success && data?.token) {
       await saveAuthTokens(data.token, data.token);

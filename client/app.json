@@ -65,6 +65,12 @@
         {
           "photosPermission": "Allow VibeMatch to access your photos to upload profile pictures."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#E8407F"
+        }
       ]
     ],
     "experiments": {
