@@ -38,6 +38,11 @@ test('three-user local release contract',async(t)=>{
     assert.equal(res.status,status,method+' '+endpoint+' '+(output.message??''));
     return {output,res};
   }
+  for (const endpoint of ['/auth/otp/send','/auth/otp/verify']) {
+    const {output}=await api('POST',endpoint,{body:{},status:410});
+    assert.equal(output.success,false);
+    assert.match(output.message,/email login/i);
+  }
   async function signIn(alias,{verifyOnly=false}={}){
     const email=alias+'@vibematch.example';
     if(!verifyOnly)await api('POST','/auth/email/send',{body:{email}});

@@ -47,8 +47,4 @@ export const ENV = {
   EMAIL_PASS: process.env.EMAIL_PASS || process.env.SMTP_PASS || '',
   OTP_EXPIRY_MINUTES: Math.max(1, parseInt(process.env.OTP_EXPIRY_MINUTES || '5', 10) || 5),
   RESEND_API_KEY: process.env.RESEND_API_KEY || '',
-  TWILIO_ACCOUNT_SID: process.env.TWILIO_ACCOUNT_SID || '',
-  TWILIO_AUTH_TOKEN: process.env.TWILIO_AUTH_TOKEN || '',
-  TWILIO_PHONE_NUMBER: process.env.TWILIO_PHONE_NUMBER || '',
-  FAST2SMS_API_KEY: process.env.FAST2SMS_API_KEY || '',
 };

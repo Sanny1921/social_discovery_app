@@ -194,10 +194,6 @@ class DatabaseStore {
     return { valid: true };
   }
 
-  public verifyOtp(phone: string, inputOtp: string): boolean {
-    return this.verifyOtpDetailed(phone, inputOtp).valid;
-  }
-
   public async createUser(user: User): Promise<User> {
     const stmt = sqlite.prepare(`
       INSERT INTO users (
@@ -275,12 +271,6 @@ class DatabaseStore {
 
   public findUserByEmail(email: string): User | undefined {
     const row = sqlite.prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)').get(email) as any;
-    if (!row) return undefined;
-    return this.hydrateUser(row);
-  }
-
-  public findUserByPhone(phone: string): User | undefined {
-    const row = sqlite.prepare('SELECT * FROM users WHERE phone = ?').get(phone) as any;
     if (!row) return undefined;
     return this.hydrateUser(row);
   }
