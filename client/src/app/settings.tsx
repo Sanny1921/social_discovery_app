@@ -13,7 +13,6 @@ import {
   ArrowLeft,
   ChevronRight,
   User,
-  Smartphone,
   Mail,
   MapPin,
   Target,
@@ -179,12 +178,6 @@ export default function SettingsScreen() {
             title="Edit Profile"
             subtitle="Update your photos, bio & personal details"
             onPress={() => router.push('/onboarding/profile')}
-          />
-          <SettingRow
-            icon={<Smartphone size={18} color="#E8407F" strokeWidth={2.2} />}
-            title="Phone Number"
-            subtitle="Manage your verified phone number"
-            onPress={() => router.push('/onboarding/phone')}
           />
           <SettingRow
             icon={<Mail size={18} color="#E8407F" strokeWidth={2.2} />}

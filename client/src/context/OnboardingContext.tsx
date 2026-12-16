@@ -2,8 +2,6 @@ import React, { createContext, useContext, useMemo, useState } from 'react';
 import { VerificationStatus } from '../data/mockData';
 
 interface OnboardingData {
-  phone: string;
-  countryCode: string;
   email: string;
   name: string;
   day: string;
@@ -19,7 +17,6 @@ interface OnboardingData {
 }
 
 interface OnboardingContextValue extends OnboardingData {
-  setPhone: (phone: string, countryCode: string) => void;
   setEmail: (email: string) => void;
   setBasicProfile: (data: { name: string; day: string; month: string; year: string; gender: string }) => void;
   setPhotos: (photos: string[]) => void;
@@ -30,8 +27,6 @@ interface OnboardingContextValue extends OnboardingData {
 }
 
 const defaultData: OnboardingData = {
-  phone: '',
-  countryCode: '+91',
   email: '',
   name: '',
   day: '',
@@ -54,7 +49,6 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const value = useMemo<OnboardingContextValue>(
     () => ({
       ...data,
-      setPhone: (phone, countryCode) => setData((prev) => ({ ...prev, phone, countryCode })),
       setEmail: (email) => setData((prev) => ({ ...prev, email })),
       setBasicProfile: ({ name, day, month, year, gender }) =>
         setData((prev) => ({ ...prev, name, day, month, year, gender })),
@@ -76,7 +70,6 @@ export function useOnboarding() {
   if (!ctx) {
     return {
       ...defaultData,
-      setPhone: () => {},
       setEmail: () => {},
       setBasicProfile: () => {},
       setPhotos: () => {},
