@@ -41,7 +41,12 @@ on at least one real Android device and repeat with dedicated QA users.
   verification provider is integrated, with an informed opt-in, retention and
   deletion policy, and signed server-verified results. No biometric data is
   collected by this version.
-- Two-step verification is not offered; email OTP remains the login method.
+- Sign-in uses email OTP on web and mobile. SMS OTP is not offered and no SMS
+  provider is needed. Old SMS endpoints return HTTP 410 so older clients fail
+  clearly. Existing account data and phone fields are preserved. Legacy accounts
+  without an email address still require a verified support-led recovery path;
+  the app does not automatically link or merge those accounts.
+- Two-step verification is not offered.
 - The web app uses bearer tokens and has no cross-site cookie auth. Before broad
   rollout, consider a short-lived access/session design, external rate limits
   for OTP, and security headers/CSP at the reverse proxy.
