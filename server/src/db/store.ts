@@ -928,7 +928,7 @@ class DatabaseStore {
       WHERE s.expires_at > ?
       ORDER BY s.created_at DESC
     `)
-      .all() as any[];
+      .all(new Date().toISOString()) as any[];
 
     const groups = new Map<string, any>();
     for (const r of rows) {
