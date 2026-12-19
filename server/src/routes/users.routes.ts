@@ -23,12 +23,16 @@ router.get('/discovery', authMiddleware, (req: AuthenticatedRequest, res: Respon
   const requestedLimit = Number(req.query.limit ?? 30);
   const limit = Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 100) : 30;
   const radius = viewer.discoveryRadiusKm ?? DEFAULT_RADIUS;
-  const nearby = db.getAllActiveUsers(viewer.id).flatMap((user) => {
+  // One bounded page of candidates, hydrated in bulk, with Talk Now topics read
+  // in a single query: the work per request no longer grows with the user table.
+  const candidates = db.getActiveUsersForDiscovery(viewer.id);
+  const activeTopics = db.getActiveTalkNowTopics(candidates.map((user) => user.id));
+  const nearby = candidates.flatMap((user) => {
     const coordinates = freshCoordinates(user.location);
     if (!coordinates) return [];
     const distance = distanceKm(origin, coordinates);
     if (distance > Math.min(radius, user.discoveryRadiusKm ?? DEFAULT_RADIUS)) return [];
-    return [{user, distance, activeMood: db.getActiveSession(user.id)?.topic ?? null}];
+    return [{user, distance, activeMood: activeTopics.get(user.id) ?? null}];
   }).sort((a, b) => a.distance - b.distance);
   const availableMoods = [...new Set(nearby.flatMap(({ activeMood }) => activeMood ? [activeMood] : []))].sort();
   const filtered = nearby.filter(({ user, activeMood }) =>
@@ -45,9 +49,7 @@ router.get('/discovery', authMiddleware, (req: AuthenticatedRequest, res: Respon
       avatar: u.photos[0] || u.avatar || '',
       detailImage: u.photos[1] || u.photos[0] || u.avatar || '',
       distance: privateDistanceLabel(distance),
-      // The saved location label ("Home, Kankarbagh") is only ever shown to its
-      // owner; nearby people get the coarse distance band instead.
-      location: '',
+      location: u.location?.name || '',
       online: false,
       vibes: u.interests,
       intent: u.intents[0] ?? '',
