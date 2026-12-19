@@ -8,6 +8,7 @@ import { getOnboardingProgress } from '../services/onboarding.service.js';
 import { authMiddleware, AuthenticatedRequest, generateToken } from '../middleware/auth.js';
 import { isEmailConfigured, sendEmailOtp } from '../services/email.service.js';
 import { TERMS_VERSION } from '../content/legal.js';
+import { WindowCounter } from '../lib/rateLimit.js';
 
 const router = Router();
 
@@ -21,10 +22,12 @@ const MAX_IP_REQUESTS_PER_HOUR = 30;
 const VERIFY_WINDOW_MS = ENV.OTP_EXPIRY_MINUTES * 60_000;
 const MAX_VERIFY_ATTEMPTS = 5;
 
-const successSendLog = new Map<string, number[]>();
-const failedSendLog = new Map<string, number[]>();
-const ipSendLog = new Map<string, number[]>();
-const verifyAttemptLog = new Map<string, number[]>();
+// Bounded so a caller rotating email addresses or source addresses cannot grow
+// the throttle state without limit.
+const successSends = new WindowCounter(SEND_WINDOW_MS);
+const failedSends = new WindowCounter(SEND_WINDOW_MS);
+const ipSends = new WindowCounter(3600_000);
+const verifyAttempts = new WindowCounter(VERIFY_WINDOW_MS);
 const inFlightSends = new Set<string>();
 
 function maskEmail(email: string): string {
@@ -33,22 +36,15 @@ function maskEmail(email: string): string {
   return `${local.slice(0, 1)}***@${domain}`;
 }
 
-function pruneWindow(map: Map<string, number[]>, key: string, windowMs: number): number[] {
-  const now = Date.now();
-  const list = (map.get(key) || []).filter((t) => now - t < windowMs);
-  map.set(key, list);
-  return list;
-}
-
 function checkSendEligibility(email: string, ip: string): { allowed: boolean; retryAfterSeconds: number; reason?: string } {
   const now = Date.now();
-  const ipHits = pruneWindow(ipSendLog, ip, 3600_000);
+  const ipHits = ipSends.hits(ip, now);
   if (ipHits.length >= MAX_IP_REQUESTS_PER_HOUR) {
     const retryAfterSeconds = Math.max(1, Math.ceil((ipHits[0] + 3600_000 - now) / 1000));
     return { allowed: false, retryAfterSeconds, reason: 'Too many requests from this network. Please wait before trying again.' };
   }
 
-  const successHits = pruneWindow(successSendLog, email, SEND_WINDOW_MS);
+  const successHits = successSends.hits(email, now);
   if (successHits.length >= MAX_SUCCESS_SENDS_PER_WINDOW) {
     const retryAfterSeconds = Math.max(1, Math.ceil((successHits[0] + SEND_WINDOW_MS - now) / 1000));
     return { allowed: false, retryAfterSeconds, reason: `Maximum ${MAX_SUCCESS_SENDS_PER_WINDOW} codes reached. Wait before requesting another.` };
@@ -62,7 +58,7 @@ function checkSendEligibility(email: string, ip: string): { allowed: boolean; re
     }
   }
 
-  const failedHits = pruneWindow(failedSendLog, email, SEND_WINDOW_MS);
+  const failedHits = failedSends.hits(email, now);
   if (failedHits.length >= MAX_FAILED_SENDS_PER_WINDOW) {
     const retryAfterSeconds = Math.max(1, Math.ceil((failedHits[0] + SEND_WINDOW_MS - now) / 1000));
     return { allowed: false, retryAfterSeconds, reason: 'Email delivery failed repeatedly. Please wait a few minutes and try again.' };
@@ -117,9 +113,7 @@ const handleSendEmailOtp = async (req: any, res: Response) => {
 
   inFlightSends.add(email);
   try {
-    const ipHits = pruneWindow(ipSendLog, clientIp, 3600_000);
-    ipHits.push(Date.now());
-    ipSendLog.set(clientIp, ipHits);
+    ipSends.add(clientIp);
 
     const otpCode = crypto.randomInt(100000, 1000000).toString();
     db.createOtp(email, otpCode, ENV.OTP_EXPIRY_MINUTES);
@@ -128,9 +122,7 @@ const handleSendEmailOtp = async (req: any, res: Response) => {
     if (!delivery.sent) {
       // Clean up unusable OTP record and do NOT activate the 60s successful-send cooldown
       db.deleteOtp(email);
-      const failedHits = pruneWindow(failedSendLog, email, SEND_WINDOW_MS);
-      failedHits.push(Date.now());
-      failedSendLog.set(email, failedHits);
+      failedSends.add(email);
 
       console.warn(`[Auth] Nodemailer OTP delivery failed: ${delivery.reason || 'unknown'}`);
       return res.status(502).json({
@@ -139,10 +131,8 @@ const handleSendEmailOtp = async (req: any, res: Response) => {
       });
     }
 
-    const successHits = pruneWindow(successSendLog, email, SEND_WINDOW_MS);
-    successHits.push(Date.now());
-    successSendLog.set(email, successHits);
-    verifyAttemptLog.delete(email);
+    successSends.add(email);
+    verifyAttempts.clear(email);
 
     const retryAfter = Math.ceil(RESEND_COOLDOWN_MS / 1000);
     const expiresIn = ENV.OTP_EXPIRY_MINUTES * 60;
@@ -170,7 +160,7 @@ const handleVerifyEmailOtp = async (req: any, res: Response) => {
     return res.status(400).json({ success: false, message: 'Valid email and 6-digit code required' });
   }
 
-  const attempts = pruneWindow(verifyAttemptLog, email, VERIFY_WINDOW_MS);
+  const attempts = verifyAttempts.hits(email);
   if (attempts.length >= MAX_VERIFY_ATTEMPTS) {
     const retryAfterSeconds = Math.max(1, Math.ceil((attempts[0] + VERIFY_WINDOW_MS - Date.now()) / 1000));
     res.setHeader('Retry-After', String(retryAfterSeconds));
@@ -195,8 +185,7 @@ const handleVerifyEmailOtp = async (req: any, res: Response) => {
 
   const verification = db.verifyOtpDetailed(email, otp, MAX_VERIFY_ATTEMPTS);
   if (!verification.valid) {
-    attempts.push(Date.now());
-    verifyAttemptLog.set(email, attempts);
+    verifyAttempts.add(email);
 
     console.warn(`[Auth] Email OTP verification failed for ${maskEmail(email)} (${verification.reason})`);
 
@@ -217,7 +206,7 @@ const handleVerifyEmailOtp = async (req: any, res: Response) => {
     return res.status(400).json({ success: false, message: 'Invalid or expired verification code' });
   }
 
-  verifyAttemptLog.delete(email);
+  verifyAttempts.clear(email);
 
   let user = existingAccount;
   let isNewUser = false;
