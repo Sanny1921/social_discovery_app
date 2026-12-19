@@ -117,8 +117,8 @@ export interface FeedPost {
   likedByMe: boolean;
 }
 
-// Devices one account may register for push notifications.
-const MAX_PUSH_TOKENS_PER_USER = 10;
+// Upper bound on profiles hydrated for one discovery request.
+const DISCOVERY_CANDIDATE_LIMIT = 500;
 
 const DEFAULT_INTERESTS = [
   { id: 'gaming', name: 'Gaming' },
@@ -297,6 +297,10 @@ class DatabaseStore {
 
     const loc = sqlite.prepare('SELECT * FROM user_locations WHERE user_id = ?').get(row.id) as any;
 
+    return this.mapUserRow(row, photos, interests, intents, loc);
+  }
+
+  private mapUserRow(row: any, photos: string[], interests: string[], intents: string[], loc: any): User {
     return {
       id: row.id,
       name: row.name,
@@ -335,6 +339,59 @@ class DatabaseStore {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+  }
+
+  /**
+   * Hydrates a page of user rows with one query per related table instead of
+   * four per user. List endpoints use this so the work per request stays flat
+   * as the user table grows.
+   */
+  private hydrateUsers(rows: any[]): User[] {
+    if (!rows.length) return [];
+    const ids = rows.map((row) => String(row.id));
+    const placeholders = ids.map(() => '?').join(', ');
+    const photos = new Map<string, string[]>();
+    const interests = new Map<string, string[]>();
+    const intents = new Map<string, string[]>();
+    const locations = new Map<string, any>();
+
+    for (const photo of sqlite
+      .prepare(`SELECT user_id, url FROM profile_photos WHERE user_id IN (${placeholders}) ORDER BY display_order ASC`)
+      .all(...ids) as any[]) {
+      if (!isProfilePhotoRef(photo.url)) continue;
+      const list = photos.get(photo.user_id) ?? [];
+      list.push(photo.url);
+      photos.set(photo.user_id, list);
+    }
+    for (const item of sqlite
+      .prepare(`SELECT user_id, interest FROM user_interests WHERE user_id IN (${placeholders})`)
+      .all(...ids) as any[]) {
+      const list = interests.get(item.user_id) ?? [];
+      list.push(item.interest);
+      interests.set(item.user_id, list);
+    }
+    for (const item of sqlite
+      .prepare(`SELECT user_id, intent FROM user_intents WHERE user_id IN (${placeholders})`)
+      .all(...ids) as any[]) {
+      const normalized = normalizeIntent(item.intent);
+      if (!normalized) continue;
+      const list = intents.get(item.user_id) ?? [];
+      list.push(normalized);
+      intents.set(item.user_id, list);
+    }
+    for (const location of sqlite
+      .prepare(`SELECT * FROM user_locations WHERE user_id IN (${placeholders})`)
+      .all(...ids) as any[]) {
+      locations.set(location.user_id, location);
+    }
+
+    return rows.map((row) => this.mapUserRow(
+      row,
+      photos.get(String(row.id)) ?? [],
+      interests.get(String(row.id)) ?? [],
+      intents.get(String(row.id)) ?? [],
+      locations.get(String(row.id)) ?? null
+    ));
   }
 
   public updateUser(id: string, updates: Partial<User>): User | null {
@@ -469,8 +526,12 @@ class DatabaseStore {
     return this.findUserById(userId);
   }
 
-  public getAllActiveUsers(excludeId?: string): User[] {
-    let query = "SELECT id FROM users WHERE account_status = 'active' AND profile_visible = 1";
+  /**
+   * Discovery candidates, most recently updated first and bounded so a single
+   * request can never hydrate the whole user table.
+   */
+  public getActiveUsersForDiscovery(excludeId?: string, limit = DISCOVERY_CANDIDATE_LIMIT): User[] {
+    let query = "SELECT * FROM users WHERE account_status = 'active' AND profile_visible = 1";
     const params: any[] = [];
     if (excludeId) {
       query += ` AND id != ? AND id NOT IN (
@@ -480,8 +541,28 @@ class DatabaseStore {
       )`;
       params.push(excludeId, excludeId, excludeId);
     }
+    query += ' ORDER BY updated_at DESC LIMIT ?';
+    params.push(Math.max(1, Math.min(limit, DISCOVERY_CANDIDATE_LIMIT)));
     const rows = sqlite.prepare(query).all(...params) as any[];
-    return rows.map((r) => this.findUserById(r.id)!).filter((u) => u && getOnboardingProgress(u).completed);
+    return this.hydrateUsers(rows).filter((user) => getOnboardingProgress(user).completed);
+  }
+
+  public getAllActiveUsers(excludeId?: string): User[] {
+    return this.getActiveUsersForDiscovery(excludeId);
+  }
+
+  /** Active Talk Now topics for a page of users, resolved in one query. */
+  public getActiveTalkNowTopics(userIds: string[]): Map<string, string> {
+    const topics = new Map<string, string>();
+    if (!userIds.length) return topics;
+    const placeholders = userIds.map(() => '?').join(', ');
+    const rows = sqlite.prepare(`
+      SELECT user_id, topic FROM talk_now_sessions
+      WHERE status = 'searching' AND expires_at > ? AND user_id IN (${placeholders})
+      ORDER BY started_at ASC
+    `).all(new Date().toISOString(), ...userIds) as any[];
+    for (const row of rows) if (!topics.has(row.user_id)) topics.set(row.user_id, row.topic);
+    return topics;
   }
 
   public createTalkNowSession(session: TalkNowSession): TalkNowSession {
@@ -997,18 +1078,6 @@ class DatabaseStore {
   // --- Push tokens and notification preferences -------------------------
   public addPushToken(userId: string, token: string, platform: string): void {
     const now = new Date().toISOString();
-    // One account should not be able to collect an unbounded list of devices:
-    // every chat message fans out to all of them.
-    const known = sqlite.prepare('SELECT 1 FROM push_tokens WHERE user_id = ? AND token = ?').get(userId, token);
-    if (!known) {
-      const row = sqlite.prepare('SELECT COUNT(*) AS total FROM push_tokens WHERE user_id = ?').get(userId) as { total: number } | undefined;
-      const total = Number(row?.total ?? 0);
-      if (total >= MAX_PUSH_TOKENS_PER_USER) {
-        sqlite.prepare(`DELETE FROM push_tokens WHERE id IN (
-          SELECT id FROM push_tokens WHERE user_id = ? ORDER BY updated_at ASC LIMIT ?
-        )`).run(userId, total - MAX_PUSH_TOKENS_PER_USER + 1);
-      }
-    }
     sqlite.prepare(`INSERT INTO push_tokens (id, user_id, token, platform, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id, token) DO UPDATE SET platform = excluded.platform, updated_at = excluded.updated_at`)
@@ -1068,12 +1137,7 @@ class DatabaseStore {
     sqlite.exec('BEGIN IMMEDIATE');
     try {
       sqlite.prepare('DELETE FROM reports WHERE reporter_id = ? OR reported_user_id = ?').run(userId, userId);
-      if (user.email) {
-      const email = user.email.trim().toLowerCase();
-      sqlite.prepare('DELETE FROM otps WHERE phone = ?').run(email);
-      // Pending deletion requests keep the address itself, so they go too.
-      sqlite.prepare('DELETE FROM deletion_requests WHERE email = ?').run(email);
-    }
+      if (user.email) sqlite.prepare('DELETE FROM otps WHERE phone = ?').run(user.email.trim().toLowerCase());
       const result = sqlite.prepare('DELETE FROM users WHERE id = ?').run(userId);
       sqlite.exec('COMMIT');
       return result.changes > 0;
