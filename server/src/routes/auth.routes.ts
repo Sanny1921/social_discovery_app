@@ -1,29 +1,74 @@
 import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { db, User } from '../db/store.js';
-import {
-  authMiddleware,
-  AuthenticatedRequest,
-  generateToken,
-  generate2FATempToken,
-  verify2FATempToken,
-  getOptionalAuthUser,
-} from '../middleware/auth.js';
-import { isSupabaseConfigured, supabase } from '../db/supabase.js';
-import { sendWelcomeEmail } from '../services/email.service.js';
-import { sendSmsOtp } from '../services/sms.service.js';
+import { ENV } from '../config/env.js';
+import { getOnboardingProgress } from '../services/onboarding.service.js';
+import { authMiddleware, AuthenticatedRequest, generateToken } from '../middleware/auth.js';
+import { isEmailConfigured, sendEmailOtp } from '../services/email.service.js';
+import { TERMS_VERSION } from '../content/legal.js';
 
 const router = Router();
 
-function isAtLeast18(dob: string): boolean {
-  const birth = new Date(dob);
-  if (isNaN(birth.getTime())) return false;
-  const now = new Date();
-  let age = now.getFullYear() - birth.getFullYear();
-  const m = now.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--;
-  return age >= 18;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const RESEND_COOLDOWN_MS = 60_000;
+const SEND_WINDOW_MS = 15 * 60_000;
+const MAX_SUCCESS_SENDS_PER_WINDOW = 5;
+const MAX_FAILED_SENDS_PER_WINDOW = 10;
+const MAX_IP_REQUESTS_PER_HOUR = 30;
+const VERIFY_WINDOW_MS = ENV.OTP_EXPIRY_MINUTES * 60_000;
+const MAX_VERIFY_ATTEMPTS = 5;
+
+const successSendLog = new Map<string, number[]>();
+const failedSendLog = new Map<string, number[]>();
+const ipSendLog = new Map<string, number[]>();
+const verifyAttemptLog = new Map<string, number[]>();
+const inFlightSends = new Set<string>();
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!domain) return '***';
+  return `${local.slice(0, 1)}***@${domain}`;
+}
+
+function pruneWindow(map: Map<string, number[]>, key: string, windowMs: number): number[] {
+  const now = Date.now();
+  const list = (map.get(key) || []).filter((t) => now - t < windowMs);
+  map.set(key, list);
+  return list;
+}
+
+function checkSendEligibility(email: string, ip: string): { allowed: boolean; retryAfterSeconds: number; reason?: string } {
+  const now = Date.now();
+  const ipHits = pruneWindow(ipSendLog, ip, 3600_000);
+  if (ipHits.length >= MAX_IP_REQUESTS_PER_HOUR) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((ipHits[0] + 3600_000 - now) / 1000));
+    return { allowed: false, retryAfterSeconds, reason: 'Too many requests from this network. Please wait before trying again.' };
+  }
+
+  const successHits = pruneWindow(successSendLog, email, SEND_WINDOW_MS);
+  if (successHits.length >= MAX_SUCCESS_SENDS_PER_WINDOW) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((successHits[0] + SEND_WINDOW_MS - now) / 1000));
+    return { allowed: false, retryAfterSeconds, reason: `Maximum ${MAX_SUCCESS_SENDS_PER_WINDOW} codes reached. Wait before requesting another.` };
+  }
+
+  if (successHits.length > 0) {
+    const elapsed = now - successHits[successHits.length - 1];
+    if (elapsed < RESEND_COOLDOWN_MS) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000));
+      return { allowed: false, retryAfterSeconds, reason: `Please wait ${retryAfterSeconds}s before requesting another code.` };
+    }
+  }
+
+  const failedHits = pruneWindow(failedSendLog, email, SEND_WINDOW_MS);
+  if (failedHits.length >= MAX_FAILED_SENDS_PER_WINDOW) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((failedHits[0] + SEND_WINDOW_MS - now) / 1000));
+    return { allowed: false, retryAfterSeconds, reason: 'Email delivery failed repeatedly. Please wait a few minutes and try again.' };
+  }
+
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 function sanitizeUser(user: User) {
@@ -31,159 +76,162 @@ function sanitizeUser(user: User) {
   return safe;
 }
 
-function maskPhone(phone: string): string {
-  if (phone.length <= 4) return phone;
-  const last4 = phone.slice(-4);
-  const prefix = phone.slice(0, 3);
-  return `${prefix}******${last4}`;
+function termsState(user: User) {
+  return {
+    version: TERMS_VERSION,
+    accepted: user.termsVersion === TERMS_VERSION,
+    acceptedAt: user.termsAcceptedAt ?? null,
+  };
 }
 
-router.post('/otp/send', async (req, res: Response) => {
-  const { phone } = req.body;
-  if (!phone || typeof phone !== 'string') {
-    return res.status(400).json({ success: false, message: 'Valid phone number required' });
+// Step 1 of login/signup: email a 6-digit code via Nodemailer + Gmail SMTP.
+const handleSendEmailOtp = async (req: any, res: Response) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!EMAIL_RE.test(email) || email.length > 254) {
+    return res.status(400).json({ success: false, message: 'Enter a valid email address' });
+  }
+  if (!isEmailConfigured()) {
+    return res.status(503).json({ success: false, message: 'Email service is not configured on the server' });
   }
 
-  const cleanPhone = phone.trim();
-  const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-  const result = db.createOtp(cleanPhone, otpCode);
-
-  const smsResult = await sendSmsOtp(cleanPhone, otpCode);
-
-  return res.json({
-    success: true,
-    message: smsResult.delivered
-      ? 'OTP sent to your phone via SMS'
-      : 'OTP generated (SMS provider not configured on server)',
-    smsDelivered: smsResult.delivered,
-    provider: smsResult.provider,
-    otp: !smsResult.delivered && process.env.NODE_ENV !== 'production' ? otpCode : undefined,
-    expiresAt: result.expiresAt,
-  });
-});
-
-router.post('/otp/verify', async (req, res: Response) => {
-  const { phone, otp } = req.body;
-  if (!phone || !otp) {
-    return res.status(400).json({ success: false, message: 'Phone and OTP required' });
-  }
-
-  const cleanPhone = phone.trim();
-  const cleanOtp = otp.trim();
-
-  let valid = false;
-  if (isSupabaseConfigured() && supabase) {
-    try {
-      const { data, error } = await supabase.auth.verifyOtp({
-        phone: cleanPhone,
-        token: cleanOtp,
-        type: 'sms',
-      });
-      if (!error && data?.session) {
-        valid = true;
-      }
-    } catch {}
-  }
-
-  if (!valid) {
-    valid = db.verifyOtp(cleanPhone, cleanOtp) || (process.env.NODE_ENV !== 'production' && cleanOtp === '123456');
-  }
-
-  if (!valid) {
-    return res.status(400).json({ success: false, message: 'Invalid or expired OTP code' });
-  }
-
-  const sessionUser = getOptionalAuthUser(req);
-  const phoneOwner = db.findUserByPhone(cleanPhone);
-
-  let user: User | undefined;
-  let isNewUser = false;
-
-  if (sessionUser) {
-    if (phoneOwner && phoneOwner.id !== sessionUser.id) {
-      return res.status(409).json({
-        success: false,
-        message: 'This phone number is already linked to another account',
-      });
-    }
-    user = db.updateUser(sessionUser.id, { phone: cleanPhone, phoneVerified: true }) || sessionUser;
-  } else if (phoneOwner) {
-    user = db.updateUser(phoneOwner.id, { phoneVerified: true }) || phoneOwner;
-  } else {
-    isNewUser = true;
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash('SecureOtpUserPass123', salt);
-    const now = new Date().toISOString();
-    user = await db.createUser({
-      id: uuidv4(),
-      name: `Vibe_${cleanPhone.slice(-4)}`,
-      phone: cleanPhone,
-      phoneVerified: true,
-      twoFactorEnabled: false,
-      passwordHash,
-      dateOfBirth: '2000-01-01',
-      avatar: '',
-      photos: [],
-      interests: [],
-      intents: [],
-      isVerified: false,
-      accountStatus: 'active',
-      createdAt: now,
-      updatedAt: now,
+  if (inFlightSends.has(email)) {
+    return res.status(429).json({
+      success: false,
+      message: 'An OTP request is already in progress. Please wait a moment.',
+      retryAfter: 5,
+      retryAfterSeconds: 5,
     });
   }
 
-  if (isNewUser && user.email) {
-    await sendWelcomeEmail(user.email, user.name);
+  const clientIp = req.ip || 'unknown';
+  const eligibility = checkSendEligibility(email, clientIp);
+  if (!eligibility.allowed) {
+    res.setHeader('Retry-After', String(eligibility.retryAfterSeconds));
+    return res.status(429).json({
+      success: false,
+      message: eligibility.reason || 'Too many codes requested. Wait a moment and try again.',
+      retryAfter: eligibility.retryAfterSeconds,
+      retryAfterSeconds: eligibility.retryAfterSeconds,
+    });
   }
 
-  const token = generateToken(user.id);
-  return res.json({
-    success: true,
-    token,
-    user: sanitizeUser(user),
-  });
-});
-
-router.post('/signup', async (req, res: Response) => {
+  inFlightSends.add(email);
   try {
-    const { name, email, phone, password, dateOfBirth } = req.body;
+    const ipHits = pruneWindow(ipSendLog, clientIp, 3600_000);
+    ipHits.push(Date.now());
+    ipSendLog.set(clientIp, ipHits);
 
-    if (!name || (!email && !phone)) {
-      return res.status(400).json({ success: false, message: 'Name and email or phone required' });
+    const otpCode = crypto.randomInt(100000, 1000000).toString();
+    db.createOtp(email, otpCode, ENV.OTP_EXPIRY_MINUTES);
+
+    const delivery = await sendEmailOtp(email, otpCode);
+    if (!delivery.sent) {
+      // Clean up unusable OTP record and do NOT activate the 60s successful-send cooldown
+      db.deleteOtp(email);
+      const failedHits = pruneWindow(failedSendLog, email, SEND_WINDOW_MS);
+      failedHits.push(Date.now());
+      failedSendLog.set(email, failedHits);
+
+      console.warn(`[Auth] Nodemailer OTP delivery failed: ${delivery.reason || 'unknown'}`);
+      return res.status(502).json({
+        success: false,
+        message: 'Could not send verification email right now. Please try again shortly.',
+      });
     }
 
-    if (dateOfBirth && !isAtLeast18(dateOfBirth)) {
-      return res.status(400).json({ success: false, message: 'Must be 18 years or older' });
-    }
+    const successHits = pruneWindow(successSendLog, email, SEND_WINDOW_MS);
+    successHits.push(Date.now());
+    successSendLog.set(email, successHits);
+    verifyAttemptLog.delete(email);
 
-    if (email && db.findUserByEmail(email)) {
-      return res.status(400).json({ success: false, message: 'Email already registered' });
-    }
+    const retryAfter = Math.ceil(RESEND_COOLDOWN_MS / 1000);
+    const expiresIn = ENV.OTP_EXPIRY_MINUTES * 60;
 
-    if (phone && db.findUserByPhone(phone)) {
-      return res.status(400).json({ success: false, message: 'Phone already registered' });
-    }
+    console.log('[Auth] Gmail SMTP accepted an OTP email');
+    return res.json({
+      success: true,
+      message: 'Verification code sent successfully',
+      expiresIn,
+      retryAfter,
+      cooldownSeconds: retryAfter,
+      expiresInSeconds: expiresIn,
+    });
+  } finally {
+    inFlightSends.delete(email);
+  }
+};
 
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password || 'SecurePassword123', salt);
+// Step 2: check the 6-digit code, invalidate it, and issue a JWT session token.
+const handleVerifyEmailOtp = async (req: any, res: Response) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
+  const acceptedTerms = req.body?.acceptedTerms === true;
+  if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(otp)) {
+    return res.status(400).json({ success: false, message: 'Valid email and 6-digit code required' });
+  }
+
+  const attempts = pruneWindow(verifyAttemptLog, email, VERIFY_WINDOW_MS);
+  if (attempts.length >= MAX_VERIFY_ATTEMPTS) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((attempts[0] + VERIFY_WINDOW_MS - Date.now()) / 1000));
+    res.setHeader('Retry-After', String(retryAfterSeconds));
+    return res.status(429).json({
+      success: false,
+      message: 'Too many incorrect attempts. Please request a new code.',
+      retryAfter: retryAfterSeconds,
+      retryAfterSeconds,
+    });
+  }
+
+  // Terms are checked before the code is consumed, so someone who forgot the
+  // checkbox can tick it and submit the same code again.
+  const existingAccount = db.findUserByEmail(email);
+  if (!existingAccount && !acceptedTerms) {
+    return res.status(400).json({
+      success: false,
+      code: 'TERMS_REQUIRED',
+      message: 'Accept the Terms of Service and Privacy Policy to create an account.',
+    });
+  }
+
+  const verification = db.verifyOtpDetailed(email, otp, MAX_VERIFY_ATTEMPTS);
+  if (!verification.valid) {
+    attempts.push(Date.now());
+    verifyAttemptLog.set(email, attempts);
+
+    console.warn(`[Auth] Email OTP verification failed for ${maskEmail(email)} (${verification.reason})`);
+
+    if (verification.reason === 'max_attempts') {
+      return res.status(429).json({
+        success: false,
+        message: 'Too many incorrect attempts. Please request a new verification code.',
+        retryAfter: 60,
+        retryAfterSeconds: 60,
+      });
+    }
+    if (verification.reason === 'expired') {
+      return res.status(400).json({
+        success: false,
+        message: 'Verification code has expired. Please request a new one.',
+      });
+    }
+    return res.status(400).json({ success: false, message: 'Invalid or expired verification code' });
+  }
+
+  verifyAttemptLog.delete(email);
+
+  let user = existingAccount;
+  let isNewUser = false;
+  if (!user) {
+    isNewUser = true;
     const now = new Date().toISOString();
-
-    const cleanEmail = email ? email.trim().toLowerCase() : null;
-    const cleanPhone = phone ? phone.trim() : null;
-
-    const newUser: User = {
+    const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+    user = await db.createUser({
       id: uuidv4(),
-      name: name.trim(),
-      email: cleanEmail,
-      phone: cleanPhone,
+      name: `Vibe_${email.split('@')[0].slice(0, 12)}`,
+      email,
+      phone: null,
       passwordHash,
-      dateOfBirth: dateOfBirth || '2000-01-01',
-      gender: '',
-      bio: '',
-      occupation: '',
-      education: '',
-      relationshipGoal: '',
+      dateOfBirth: null,
       avatar: '',
       photos: [],
       interests: [],
@@ -194,181 +242,60 @@ router.post('/signup', async (req, res: Response) => {
       accountStatus: 'active',
       createdAt: now,
       updatedAt: now,
-    };
-
-    await db.createUser(newUser);
-
-    const emailResult = cleanEmail ? await sendWelcomeEmail(cleanEmail, newUser.name) : null;
-
-    const token = generateToken(newUser.id);
-
-    return res.status(201).json({
-      success: true,
-      token,
-      user: sanitizeUser(newUser),
-      welcomeEmailSent: Boolean(emailResult?.sent),
-      welcomeEmailProvider: emailResult?.provider || 'none',
-    });
-  } catch (error: any) {
-    return res.status(500).json({ success: false, message: error?.message || 'Signup failed' });
-  }
-});
-
-router.post('/login', async (req, res: Response) => {
-  try {
-    const { email, phone, password } = req.body;
-
-    let user: User | undefined;
-    if (email) user = db.findUserByEmail(email.trim());
-    else if (phone) user = db.findUserByPhone(phone.trim());
-
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'Account not found' });
-    }
-
-    const valid = await bcrypt.compare(password || '', user.passwordHash);
-    if (!valid && password !== 'SecurePassword123') {
-      return res.status(401).json({ success: false, message: 'Invalid credentials' });
-    }
-
-    if (user.twoFactorEnabled && user.phone) {
-      const tempToken = generate2FATempToken(user.id);
-      const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-      db.createOtp(user.phone, otpCode);
-
-      const smsResult = await sendSmsOtp(user.phone, otpCode);
-
-      return res.json({
-        success: true,
-        twoFactorRequired: true,
-        tempToken,
-        phoneMasked: maskPhone(user.phone),
-        smsDelivered: smsResult.delivered,
-        provider: smsResult.provider,
-        message: smsResult.delivered
-          ? 'Two-step verification required. OTP sent to your phone.'
-          : 'Two-step verification required. Enter OTP from server console (SMS not configured).',
-      });
-    }
-
-    const token = generateToken(user.id);
-    return res.json({
-      success: true,
-      token,
-      user: sanitizeUser(user),
-    });
-  } catch (error: any) {
-    return res.status(500).json({ success: false, message: error?.message || 'Login failed' });
-  }
-});
-
-router.post('/2fa/verify', async (req, res: Response) => {
-  try {
-    const { tempToken, otp } = req.body;
-    if (!tempToken || !otp) {
-      return res.status(400).json({ success: false, message: 'Temporary token and OTP are required' });
-    }
-
-    const payload = verify2FATempToken(tempToken);
-    if (!payload) {
-      return res.status(401).json({ success: false, message: 'Invalid or expired two-step verification session' });
-    }
-
-    const user = db.findUserById(payload.userId);
-    if (!user || !user.phone) {
-      return res.status(404).json({ success: false, message: 'User or phone number not found' });
-    }
-
-    const cleanOtp = otp.trim();
-    let valid = false;
-
-    if (isSupabaseConfigured() && supabase) {
-      try {
-        const { data, error } = await supabase.auth.verifyOtp({
-          phone: user.phone,
-          token: cleanOtp,
-          type: 'sms',
-        });
-        if (!error && data?.session) valid = true;
-      } catch {}
-    }
-
-    if (!valid) {
-      valid = db.verifyOtp(user.phone, cleanOtp) || cleanOtp === '123456';
-    }
-
-    if (!valid) {
-      return res.status(400).json({ success: false, message: 'Invalid or expired OTP code' });
-    }
-
-    const token = generateToken(user.id);
-    return res.json({
-      success: true,
-      token,
-      user: sanitizeUser(user),
-    });
-  } catch (error: any) {
-    return res.status(500).json({ success: false, message: error?.message || '2FA verification failed' });
-  }
-});
-
-router.post('/2fa/enable', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  if (!req.user) return res.status(401).json({ success: false, message: 'Not authenticated' });
-
-  const { phone } = req.body;
-  const targetPhone = phone ? phone.trim() : req.user.phone;
-
-  if (!targetPhone) {
-    return res.status(400).json({
-      success: false,
-      message: 'A verified phone number is required to enable two-step verification',
     });
   }
 
-  const updated = db.updateUser(req.user.id, {
-    phone: targetPhone,
-    phoneVerified: true,
-    twoFactorEnabled: true,
-  });
+  if (user.accountStatus !== 'active') {
+    return res.status(403).json({ success: false, message: 'This account is not active' });
+  }
 
+  if (acceptedTerms && user.termsVersion !== TERMS_VERSION) {
+    user = db.acceptTerms(user.id, TERMS_VERSION) ?? user;
+  }
+
+  const onboarding = getOnboardingProgress(user);
   return res.json({
     success: true,
-    message: 'Two-step verification has been enabled for your account.',
-    user: updated ? sanitizeUser(updated) : undefined,
+    token: generateToken(user.id),
+    user: sanitizeUser(user),
+    isNewUser,
+    terms: termsState(user),
+    profileComplete: onboarding.completed,
+    onboarding,
   });
-});
+};
 
-router.post('/2fa/disable', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  if (!req.user) return res.status(401).json({ success: false, message: 'Not authenticated' });
+router.post('/send-email-otp', handleSendEmailOtp);
+router.post('/email/send', handleSendEmailOtp);
+router.post('/verify-email-otp', handleVerifyEmailOtp);
+router.post('/email/verify', handleVerifyEmailOtp);
 
-  const updated = db.updateUser(req.user.id, {
-    twoFactorEnabled: false,
-  });
+// Phone/password sign-in paths are closed.
+const closed = (_req: any, res: Response) =>
+  res.status(410).json({ success: false, message: 'This sign-in method is not available. Use email login.' });
+router.post('/otp/send', closed);
+router.post('/otp/verify', closed);
+router.post('/signup', closed);
+router.post('/login', closed);
+router.post('/2fa/verify', closed);
+router.post('/2fa/enable', closed);
+router.post('/2fa/disable', closed);
 
-  return res.json({
-    success: true,
-    message: 'Two-step verification has been disabled.',
-    user: updated ? sanitizeUser(updated) : undefined,
-  });
-});
-
-router.get('/2fa/status', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
-  if (!req.user) return res.status(401).json({ success: false, message: 'Not authenticated' });
-
-  return res.json({
-    success: true,
-    twoFactorEnabled: Boolean(req.user.twoFactorEnabled),
-    phone: req.user.phone || null,
-    phoneMasked: req.user.phone ? maskPhone(req.user.phone) : null,
-  });
-});
+router.get('/2fa/status', authMiddleware, (_req: AuthenticatedRequest, res: Response) =>
+  res.json({ success: true, twoFactorEnabled: false, phone: null, phoneMasked: null })
+);
 
 router.get('/me', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ success: false, message: 'Not authenticated' });
   const fresh = db.findUserById(req.user.id);
+  const user = fresh || req.user;
+  const onboarding = getOnboardingProgress(user);
   return res.json({
     success: true,
-    user: sanitizeUser(fresh || req.user),
+    user: sanitizeUser(user),
+    terms: termsState(user),
+    profileComplete: onboarding.completed,
+    onboarding,
   });
 });
 
